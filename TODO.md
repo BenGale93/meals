@@ -500,7 +500,7 @@ dependencies/entry points, make `populate_db.py` also seed timings (reconciling 
 keys), and seed labels once they exist. Also note `pydantic-yaml` emits a Pydantic V1
 warning on Python 3.14 — check whether an upgrade or alternative is needed.
 
-### 7. Triage the `feat/labels` branch — P2
+### 7. Triage the `feat/labels` branch — P2 (done)
 
 `origin/feat/labels` (branched from `07102bd`) contains an implemented-but-unmerged
 labels backend: new `Category`/`SubCategory`/`StoredRecipeLabel` models, label schemas,
@@ -898,12 +898,15 @@ The app already seeds from `recipes.yaml`. Add an API/UI path to export recipes 
 YAML) and import them back, which doubles as a backup mechanism (Repo Admin item 4) and
 makes the seed script less special-cased.
 
-### 7. Timings improvements — P2
+### 7. Timings improvements — P2 (done)
 
-`TimingsRepository` allows exactly one timing set per user. Consider named/multiple
-timings, associating a timing with a specific recipe, and persisting the active roast. The
-`recalculate()` stub and `calculateTimeString` logic in `src/meals/web/timings.py` would
-benefit from tests (the JS behaviour is currently untested).
+**Done:** timing sets are named, a user can keep several, and one is active. A set can link
+to a recipe, and the editor switches, creates, activates, and deletes sets. The database
+enforces unique names per user and one active set per user; deleting the active set promotes
+another. `PATCH /api/v1/timings` still upserts the active set for `meals-seed`. The editor
+moved its Alpine component to the page shell, replaced the stale primitive stores with one
+store, removed the `recalculate()` stub, and computes step times with minute arithmetic in
+24-hour `HH:MM`. See ADR 0012.
 
 ### 8. Authentication improvements — P3
 

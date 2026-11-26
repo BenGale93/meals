@@ -40,7 +40,15 @@ from meals.schemas.recipes import (
     UpdateRecipeRequest,
     check_unique_ingredient_names,
 )
-from meals.schemas.timings import RecipeStep, TimingsCreate, TimingsResponse, TimingSteps
+from meals.schemas.timings import (
+    RecipeStep,
+    TimingRecipe,
+    TimingsCreate,
+    TimingsList,
+    TimingsResponse,
+    TimingSteps,
+    TimingsUpdate,
+)
 from meals.schemas.users import CreateUserRequest, UserResponse
 
 __all__ = [
@@ -71,9 +79,12 @@ __all__ = [
     "RecipeStep",
     "RecipeSummary",
     "Recipes",
+    "TimingRecipe",
     "TimingSteps",
     "TimingsCreate",
+    "TimingsList",
     "TimingsResponse",
+    "TimingsUpdate",
     "UpdateRecipeRequest",
     "UserResponse",
     "check_unique_ingredient_names",

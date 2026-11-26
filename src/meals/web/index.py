@@ -23,7 +23,7 @@ from meals.web.core import (
     clean_ingredients,
     clean_labels,
     editable_recipe_section,
-    format_new_recipe_error,
+    format_form_error,
     htmy_renderer,
     label_editor,
     label_filter_form,
@@ -93,7 +93,7 @@ def update_recipe_error(error: Exception) -> ComponentType:
         messages = [
             "❌ Error(s) updating recipe",
             html.br(),
-            *[html.p(format_new_recipe_error(e)) for e in error.errors()],
+            *[html.p(format_form_error(e)) for e in error.errors()],
         ]
     else:
         messages = [f"Error updating recipe: {error}"]

@@ -4,7 +4,7 @@ import typing as t
 from datetime import date
 
 from fastapi import Depends
-from sqlalchemy import distinct, func, select, tuple_
+from sqlalchemy import distinct, func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession  # noqa: TC002
 from sqlalchemy.orm import joinedload, raiseload, selectinload
 
@@ -24,6 +24,7 @@ from meals.exceptions import (
     RecipeAlreadyExistsError,
     RecipeDoesNotExistError,
     TimingAlreadyExistsError,
+    TimingDoesNotExistError,
     UserAlreadyExistsError,
 )
 
@@ -37,6 +38,7 @@ if t.TYPE_CHECKING:
         LabelFilter,
         PlannedDay,
         TimingsCreate,
+        TimingsUpdate,
         UpdateRecipeRequest,
     )
 
@@ -56,6 +58,11 @@ RECIPE_LOAD_OPTIONS = (
 # relationships, so a plan query does not drag in ingredients and labels it never reads.
 PLANNED_DAY_LOAD_OPTIONS = (
     joinedload(StoredPlannedDay.recipe).options(raiseload("*")).load_only(StoredRecipe.pk, StoredRecipe.name),
+)
+# `TimingsResponse` serialises timing.recipe, but `TimingRecipe` only uses its pk and
+# name. As with planned days, suppress the recipe's model-level selectin loading.
+TIMINGS_LOAD_OPTIONS = (
+    joinedload(StoredTimings.recipe).options(raiseload("*")).load_only(StoredRecipe.pk, StoredRecipe.name),
 )
 
 
@@ -331,47 +338,130 @@ class TimingsRepository:
         """Initialise with an async database session."""
         self.session = session
 
-    async def create(self, timings_data: TimingsCreate, user_pk: int) -> StoredTimings:
-        """Creates a new timing."""
-        timing_stmt = select(StoredTimings).filter_by(user_pk=user_pk)
+    async def list(self, user_pk: int) -> list[StoredTimings]:
+        """Return every timing set for the user, with the active set first."""
+        stmt = (
+            select(StoredTimings)
+            .options(*TIMINGS_LOAD_OPTIONS)
+            .where(StoredTimings.user_pk == user_pk)
+            .order_by(StoredTimings.is_active.desc(), StoredTimings.name)
+        )
+        return list((await self.session.scalars(stmt)).all())
 
-        stmt_result = await self.session.scalars(timing_stmt)
-        timing = stmt_result.first()
+    async def get(self, pk: int, user_pk: int) -> StoredTimings | None:
+        """Get one timing set by primary key, scoped to the user."""
+        stmt = (
+            select(StoredTimings)
+            .options(*TIMINGS_LOAD_OPTIONS)
+            .where(StoredTimings.pk == pk, StoredTimings.user_pk == user_pk)
+        )
+        return (await self.session.scalars(stmt)).first()
 
-        if timing:
-            raise TimingAlreadyExistsError
+    async def get_active(self, user_pk: int) -> StoredTimings | None:
+        """Get the user's active timing set."""
+        stmt = (
+            select(StoredTimings)
+            .options(*TIMINGS_LOAD_OPTIONS)
+            .where(StoredTimings.user_pk == user_pk, StoredTimings.is_active.is_(True))
+        )
+        return (await self.session.scalars(stmt)).first()
 
-        stored_timings = StoredTimings(
-            steps=timings_data.steps.model_dump_json(), finish_time=timings_data.finish_time, user_pk=user_pk
+    async def _name_taken(self, name: str, user_pk: int, *, exclude_pk: int | None = None) -> bool:
+        """Return whether the user already has a set with this name."""
+        stmt = select(StoredTimings.pk).where(StoredTimings.user_pk == user_pk, StoredTimings.name == name)
+        if exclude_pk is not None:
+            stmt = stmt.where(StoredTimings.pk != exclude_pk)
+        result = await self.session.scalar(stmt)
+        return result is not None
+
+    async def _deactivate_all(self, user_pk: int) -> None:
+        """Clear the active flag for every set the user owns."""
+        await self.session.execute(
+            update(StoredTimings)
+            .where(StoredTimings.user_pk == user_pk, StoredTimings.is_active.is_(True))
+            .values(is_active=False)
         )
 
-        self.session.add(stored_timings)
+    async def create(
+        self, timings_data: TimingsCreate, user_pk: int, recipe: StoredRecipe | None = None
+    ) -> StoredTimings:
+        """Create a timing set and make it active."""
+        if await self._name_taken(timings_data.name, user_pk):
+            raise TimingAlreadyExistsError
+        await self._deactivate_all(user_pk)
+        timing = StoredTimings(
+            name=timings_data.name,
+            steps=timings_data.steps.model_dump_json(),
+            finish_time=timings_data.finish_time,
+            is_active=True,
+            recipe=recipe,
+            user_pk=user_pk,
+        )
+        self.session.add(timing)
         await self.session.flush()
-        return stored_timings
+        return timing
 
-    async def get(self, user_pk: int) -> StoredTimings | None:
-        """Get the timing."""
-        timing_stmt = select(StoredTimings).filter_by(user_pk=user_pk)
+    async def update(
+        self, pk: int, timings_data: TimingsCreate, user_pk: int, recipe: StoredRecipe | None = None
+    ) -> StoredTimings:
+        """Replace a timing set's editable fields."""
+        timing = await self.get(pk, user_pk)
+        if timing is None:
+            raise TimingDoesNotExistError
+        if await self._name_taken(timings_data.name, user_pk, exclude_pk=pk):
+            raise TimingAlreadyExistsError
+        timing.name = timings_data.name
+        timing.finish_time = timings_data.finish_time
+        timing.steps = timings_data.steps.model_dump_json()
+        timing.recipe = recipe
+        await self.session.flush()
+        return timing
 
-        stmt_result = await self.session.scalars(timing_stmt)
-        return stmt_result.first()
+    async def delete(self, pk: int, user_pk: int) -> None:
+        """Delete a timing set, promoting another set when the active one is removed."""
+        timing = await self.get(pk, user_pk)
+        if timing is None:
+            raise TimingDoesNotExistError
+        was_active = timing.is_active
+        await self.session.delete(timing)
+        await self.session.flush()
+        if was_active:
+            stmt = select(StoredTimings).where(StoredTimings.user_pk == user_pk).order_by(StoredTimings.pk).limit(1)
+            next_timing = (await self.session.scalars(stmt)).first()
+            if next_timing is not None:
+                next_timing.is_active = True
+                await self.session.flush()
 
-    async def update(self, timings_data: TimingsCreate, user_pk: int) -> StoredTimings:
-        """Updates a timing or creates it if it doesn't exist."""
-        timing_stmt = select(StoredTimings).filter_by(user_pk=user_pk)
+    async def activate(self, pk: int, user_pk: int) -> StoredTimings:
+        """Make one timing set active."""
+        timing = await self.get(pk, user_pk)
+        if timing is None:
+            raise TimingDoesNotExistError
+        if not timing.is_active:
+            await self._deactivate_all(user_pk)
+            timing.is_active = True
+            await self.session.flush()
+        return timing
 
-        stmt_result = await self.session.scalars(timing_stmt)
-        timing = stmt_result.first()
-
-        if not timing:
-            timing = StoredTimings(
-                steps=timings_data.steps.model_dump_json(), finish_time=timings_data.finish_time, user_pk=user_pk
-            )
-            self.session.add(timing)
-        else:
-            timing.finish_time = timings_data.finish_time
-            timing.steps = timings_data.steps.model_dump_json()
-
+    async def upsert_active(self, timings_data: TimingsUpdate, user_pk: int) -> StoredTimings:
+        """Update the active set's finish time and steps, creating a default set if needed."""
+        timing = await self.get_active(user_pk)
+        if timing is None:
+            existing = await self.list(user_pk)
+            if existing:
+                timing = existing[0]
+                timing.is_active = True
+            else:
+                timing = StoredTimings(
+                    name="Default",
+                    steps=timings_data.steps.model_dump_json(),
+                    finish_time=timings_data.finish_time,
+                    is_active=True,
+                    user_pk=user_pk,
+                )
+                self.session.add(timing)
+        timing.finish_time = timings_data.finish_time
+        timing.steps = timings_data.steps.model_dump_json()
         await self.session.flush()
         return timing
 

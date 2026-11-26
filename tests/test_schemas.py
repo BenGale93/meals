@@ -1,3 +1,5 @@
+import datetime as dt
+
 import pytest
 from pydantic import ValidationError
 
@@ -10,6 +12,10 @@ from meals.schemas import (
     LabelFilter,
     LabelResponse,
     Labels,
+    RecipeStep,
+    TimingsCreate,
+    TimingSteps,
+    TimingsUpdate,
     UpdateRecipeRequest,
     check_unique_labels,
     normalise_label_part,
@@ -218,3 +224,15 @@ def test_label_filter_equality_hash_and_repr():
 def test_label_filter_rejects_malformed_tokens():
     with pytest.raises(ValueError, match="Invalid label 'not-a-label'"):
         LabelFilter(["not-a-label"])
+
+
+@pytest.mark.parametrize("model", [TimingsCreate, TimingsUpdate])
+def test_timing_requests_serialise_finish_time_as_isoformat(
+    model: type[TimingsCreate | TimingsUpdate],
+):
+    timing = model(
+        steps=TimingSteps([RecipeStep(description="Finish", offset=0)]),
+        finish_time=dt.time(18, 0),
+    )
+
+    assert timing.model_dump()["finish_time"] == "18:00:00"

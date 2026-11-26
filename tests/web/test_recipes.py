@@ -7,7 +7,7 @@ from starlette import status
 
 from meals.schemas import CreateRecipeRequest, RecipeResponse
 from meals.services import RecipeService
-from meals.web.core import clean_labels, format_new_recipe_error, safe_label_filter
+from meals.web.core import clean_labels, format_form_error, safe_label_filter
 
 from .assertions import assert_page_shell, label_checkbox
 
@@ -15,11 +15,11 @@ if TYPE_CHECKING:
     from httpx import AsyncClient
 
 
-def test_format_new_recipe_error_for_a_named_field():
+def test_format_form_error_for_a_named_field():
     with pytest.raises(ValidationError) as exc_info:
         CreateRecipeRequest.model_validate({"name": 1, "ingredients": [], "instructions": ""})
 
-    message = format_new_recipe_error(exc_info.value.errors()[0])
+    message = format_form_error(exc_info.value.errors()[0])
 
     assert message == "Issue with name: Input should be a valid string"
 
@@ -500,13 +500,13 @@ class TestRecipeLabelUI:
         assert RecipeResponse.model_validate(check.json()).labels == []
 
 
-def test_format_new_recipe_error_for_a_label():
+def test_format_form_error_for_a_label():
     with pytest.raises(ValidationError) as exc_info:
         CreateRecipeRequest.model_validate(
             {"name": "Test", "ingredients": [], "instructions": "", "labels": ["not-a-label"]}
         )
 
-    message = format_new_recipe_error(exc_info.value.errors()[0])
+    message = format_form_error(exc_info.value.errors()[0])
 
     assert message.startswith("Issue with label 1:")
 

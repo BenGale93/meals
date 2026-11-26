@@ -2,7 +2,7 @@
 
 from datetime import date, time  # noqa: TC003
 
-from sqlalchemy import Date, Float, ForeignKey, Integer, String, Text, Time, UniqueConstraint
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Index, Integer, String, Text, Time, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from meals.constants import LABEL_LENGTH
@@ -17,7 +17,7 @@ class User(Base):
     user_name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
 
     recipes: Mapped[list[StoredRecipe]] = relationship("StoredRecipe", back_populates="user", cascade="all, delete")
-    timings: Mapped[StoredTimings] = relationship("StoredTimings", back_populates="user", cascade="all, delete")
+    timings: Mapped[list[StoredTimings]] = relationship("StoredTimings", back_populates="user", cascade="all, delete")
     planned_days: Mapped[list[StoredPlannedDay]] = relationship(
         "StoredPlannedDay", back_populates="user", cascade="all, delete"
     )
@@ -49,6 +49,7 @@ class StoredRecipe(Base):
     planned: Mapped[list[StoredPlannedDay]] = relationship(
         back_populates="recipe", cascade="all, delete-orphan", passive_deletes=True
     )
+    timings: Mapped[list[StoredTimings]] = relationship("StoredTimings", back_populates="recipe", passive_deletes=True)
 
     def __repr__(self) -> str:  # noqa: D105
         return f"<Recipe(pk={self.pk}, name={self.name})>"
@@ -87,19 +88,33 @@ class RecipeIngredient(Base):
 
 
 class StoredTimings(Base):
-    """Table for roast timings."""
+    """Table for named timing sets."""
 
     __tablename__ = "timings"
+    __table_args__ = (
+        UniqueConstraint("user_pk", "name", name="uq_timings_user_pk_name"),
+        Index(
+            "uq_timings_one_active_per_user",
+            "user_pk",
+            unique=True,
+            sqlite_where=text("is_active = 1"),
+        ),
+    )
 
     pk: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
     finish_time: Mapped[time] = mapped_column(Time, nullable=False)
     steps: Mapped[str] = mapped_column(String, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    recipe_pk: Mapped[int | None] = mapped_column(Integer, ForeignKey("recipes.pk", ondelete="SET NULL"), nullable=True)
+    recipe: Mapped[StoredRecipe | None] = relationship(back_populates="timings")
 
     user_pk: Mapped[int] = mapped_column(Integer, ForeignKey("users.pk"), nullable=False)
     user: Mapped[User] = relationship(back_populates="timings")
 
     def __repr__(self) -> str:  # noqa: D105
-        return f"<StoredTimings(pk={self.pk}, finish_time={self.finish_time})>"
+        return f"<StoredTimings(pk={self.pk}, name={self.name}, finish_time={self.finish_time})>"
 
 
 class StoredPlannedDay(Base):

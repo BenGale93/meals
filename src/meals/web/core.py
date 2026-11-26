@@ -16,8 +16,8 @@ if t.TYPE_CHECKING:
     from meals.schemas import IngredientResponse, LabelResponse, Labels, RecipeResponse
 
 
-def format_new_recipe_error(error: ErrorDetails) -> str:
-    """Formats the error message to be more useful to end user."""
+def format_form_error(error: ErrorDetails) -> str:
+    """Formats a validation error message to be more useful to end user."""
     msg = error["msg"].removeprefix("Value error, ")
 
     match error["loc"]:
@@ -212,6 +212,33 @@ function labelEditor(initial) {
 """)
 )
 
+TIMINGS_SCRIPT = html.script(
+    SafeStr(r"""
+function timingApp(initial) {
+    return {
+    pk: initial.pk,
+    name: initial.name,
+    finishTime: initial.finish_time || '',
+    steps: initial.steps?.length ? initial.steps : [{ description: 'Finish', offset: 0 }],
+    recipePk: initial.recipe_pk ?? '',
+    init() {
+        Alpine.store("timing", this);
+    },
+    addAboveStep() { this.steps.unshift({ description: '', offset: 0 }) },
+    addBelowStep() { this.steps.push({ description: '', offset: 0 }) },
+    removeStep(i) { this.steps.splice(i, 1) },
+    calculateTimeString(offset) {
+        if (!this.finishTime) return '--:--';
+        const [hour, minute] = this.finishTime.split(':').map(Number);
+        const total = hour * 60 + minute + Number(offset);
+        const normalized = ((total % 1440) + 1440) % 1440;
+        return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
+    }
+    }
+}
+""")
+)
+
 
 def label_editor(initial_labels: list[str], options: Labels) -> ComponentType:
     """The chip editor used by the new and edit recipe forms."""
@@ -401,6 +428,7 @@ def page(content: ComponentType) -> Component:
                 html.script(src="https://unpkg.com/alpinejs@3.17.5/dist/cdn.min.js", defer=""),
                 # Shared Alpine components available to HTMX-loaded fragments.
                 LABEL_SCRIPT,
+                TIMINGS_SCRIPT,
             ),
             html.body(
                 html.header(

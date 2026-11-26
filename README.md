@@ -11,7 +11,8 @@ can be filtered by them.
 A meal planning view for planning the weeks meals, seeing what you've eaten
 recently/not so recently. Its recipe summary can also be filtered by label.
 
-A Roast timer view, for planning the timings of roast dinners.
+A timing view for planning when each step of a meal starts. It keeps several named timing
+sets, opens the active one, and can link a set to a recipe.
 
 ## Requirements
 
@@ -98,7 +99,8 @@ uv run meals-plan "Beef Stew" 2026-10-26  # plan a meal by name
 
 They use the API at `http://127.0.0.1:8000/api/v1` and authenticate as `Ben`; pass
 `--base-url`/`--user-name` to change that. Seeding is repeatable: an existing user or recipe
-is reported and skipped, and the roast timings are upserted. `recipes.yaml` is not committed
+is reported and skipped, and the active timing set is upserted without changing its name or
+recipe link. `recipes.yaml` is not committed
 (it is gitignored). Labels in it are created and linked when a recipe is first inserted;
 existing recipes are skipped, so re-seeding does not backfill labels onto them. The database
 backup helper stays in `scripts/backup_db.py` (`just backup`) because it works directly on

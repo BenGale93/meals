@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from fastapi import Depends
 
 from meals.database.repository import PlanRepo, RecipeRepo, TimingRepo  # noqa: TC001
-from meals.exceptions import RecipeDoesNotExistError
+from meals.exceptions import RecipeDoesNotExistError, TimingDoesNotExistError
 from meals.schemas import (
     CreateRecipeRequest,
     DayToPlan,
@@ -24,14 +24,17 @@ from meals.schemas import (
     RecipeResponse,
     Recipes,
     RecipeSummary,
+    TimingRecipe,
     TimingsCreate,
+    TimingsList,
     TimingsResponse,
     TimingSteps,
+    TimingsUpdate,
     UpdateRecipeRequest,
 )
 
 if t.TYPE_CHECKING:
-    from meals.database.models import StoredTimings
+    from meals.database.models import StoredRecipe, StoredTimings
     from meals.database.repository import PlanRepository, RecipeRepository, TimingsRepository
     from meals.schemas import LabelFilter
 
@@ -162,37 +165,80 @@ PlanServiceDep = t.Annotated[PlanService, Depends(get_plan_service)]
 
 
 class TimingsService:
-    """Use cases for roast timings."""
+    """Use cases for timing sets."""
 
-    def __init__(self, repo: TimingsRepository) -> None:
-        """Initialise with a timings repository."""
+    def __init__(self, repo: TimingsRepository, recipe_repo: RecipeRepository) -> None:
+        """Initialise with a timings repository and a recipe repository."""
         self._repo = repo
+        self._recipe_repo = recipe_repo
 
-    async def get(self, user_pk: int) -> TimingsResponse | None:
-        """Return the user's timings, or `None` if they have not set any."""
-        timings = await self._repo.get(user_pk)
-        if timings is None:
+    async def list(self, user_pk: int) -> TimingsList:
+        """Return every timing set for the user, with the active set first."""
+        return TimingsList([self._to_response(timing) for timing in await self._repo.list(user_pk)])
+
+    async def get(self, pk: int, user_pk: int) -> TimingsResponse:
+        """Return one timing set, or raise `TimingDoesNotExistError`."""
+        timing = await self._repo.get(pk, user_pk)
+        if timing is None:
+            raise TimingDoesNotExistError
+        return self._to_response(timing)
+
+    async def get_active(self, user_pk: int) -> TimingsResponse | None:
+        """Return the user's active timing set, or `None` if they have none."""
+        timing = await self._repo.get_active(user_pk)
+        if timing is None:
             return None
-        return self._to_response(timings)
+        return self._to_response(timing)
 
     async def create(self, data: TimingsCreate, user_pk: int) -> TimingsResponse:
-        """Create the timings."""
-        return self._to_response(await self._repo.create(data, user_pk))
+        """Create a timing set and make it active."""
+        recipe = await self._resolve_recipe(data.recipe_pk, user_pk)
+        return self._to_response(await self._repo.create(data, user_pk, recipe))
 
-    async def update(self, data: TimingsCreate, user_pk: int) -> TimingsResponse:
-        """Create or update the timings."""
-        return self._to_response(await self._repo.update(data, user_pk))
+    async def update(self, pk: int, data: TimingsCreate, user_pk: int) -> TimingsResponse:
+        """Replace a timing set's editable fields."""
+        recipe = await self._resolve_recipe(data.recipe_pk, user_pk)
+        return self._to_response(await self._repo.update(pk, data, user_pk, recipe))
+
+    async def delete(self, pk: int, user_pk: int) -> None:
+        """Delete a timing set."""
+        await self._repo.delete(pk, user_pk)
+
+    async def activate(self, pk: int, user_pk: int) -> TimingsResponse:
+        """Make one timing set active."""
+        return self._to_response(await self._repo.activate(pk, user_pk))
+
+    async def upsert_active(self, data: TimingsUpdate, user_pk: int) -> TimingsResponse:
+        """Update the active set's finish time and steps, creating a default set if needed."""
+        return self._to_response(await self._repo.upsert_active(data, user_pk))
+
+    async def _resolve_recipe(self, recipe_pk: int | None, user_pk: int) -> StoredRecipe | None:
+        """Return the user's recipe for a timing set, or raise `RecipeDoesNotExistError`."""
+        if recipe_pk is None:
+            return None
+        recipe = await self._recipe_repo.get(recipe_pk, user_pk)
+        if recipe is None:
+            raise RecipeDoesNotExistError
+        return recipe
 
     @staticmethod
     def _to_response(timings: StoredTimings) -> TimingsResponse:
         """Convert stored timings into the response model."""
         steps = TimingSteps.model_validate_json(timings.steps)
-        return TimingsResponse(pk=timings.pk, steps=steps, finish_time=timings.finish_time)
+        recipe = TimingRecipe.model_validate(timings.recipe) if timings.recipe is not None else None
+        return TimingsResponse(
+            pk=timings.pk,
+            name=timings.name,
+            steps=steps,
+            finish_time=timings.finish_time,
+            recipe=recipe,
+            is_active=timings.is_active,
+        )
 
 
-def get_timings_service(repo: TimingRepo) -> TimingsService:
+def get_timings_service(repo: TimingRepo, recipe_repo: RecipeRepo) -> TimingsService:
     """FastAPI dependency that builds a `TimingsService`."""
-    return TimingsService(repo)
+    return TimingsService(repo, recipe_repo)
 
 
 TimingsServiceDep = t.Annotated[TimingsService, Depends(get_timings_service)]

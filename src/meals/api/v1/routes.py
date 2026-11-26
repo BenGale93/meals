@@ -12,6 +12,7 @@ from meals.exceptions import (
     RecipeAlreadyExistsError,
     RecipeDoesNotExistError,
     TimingAlreadyExistsError,
+    TimingDoesNotExistError,
     UserAlreadyExistsError,
 )
 from meals.schemas import LabelFilter
@@ -117,17 +118,19 @@ async def get_recipe_like(snippet: str, service: RecipeServiceDep, user: Current
 async def create_timings(
     data: schemas.TimingsCreate, service: TimingsServiceDep, user: CurrentUser
 ) -> schemas.TimingsResponse:
-    """Creates the timings in the given database."""
+    """Create a timing set and make it active."""
     try:
         return await service.create(data, user.pk)
     except TimingAlreadyExistsError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message) from None
+    except RecipeDoesNotExistError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from None
 
 
 @router.get("/timings", status_code=status.HTTP_200_OK)
 async def get_timings(service: TimingsServiceDep, user: CurrentUser) -> schemas.TimingsResponse:
-    """Get the timings by the primary key of that timing."""
-    timings = await service.get(user.pk)
+    """Get the active timing set."""
+    timings = await service.get_active(user.pk)
 
     if timings is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Timing does not exist.")
@@ -137,10 +140,58 @@ async def get_timings(service: TimingsServiceDep, user: CurrentUser) -> schemas.
 
 @router.patch("/timings", status_code=status.HTTP_200_OK)
 async def update_timings(
-    timings_data: schemas.TimingsCreate, service: TimingsServiceDep, user: CurrentUser
+    timings_data: schemas.TimingsUpdate, service: TimingsServiceDep, user: CurrentUser
 ) -> schemas.TimingsResponse:
-    """Get the timings by the primary key of that timing."""
-    return await service.update(timings_data, user.pk)
+    """Update the active timing set's finish time and steps."""
+    return await service.upsert_active(timings_data, user.pk)
+
+
+@router.get("/timings/all", status_code=status.HTTP_200_OK)
+async def get_all_timings(service: TimingsServiceDep, user: CurrentUser) -> schemas.TimingsList:
+    """List every timing set for the current user."""
+    return await service.list(user.pk)
+
+
+@router.get("/timings/{pk}", status_code=status.HTTP_200_OK)
+async def get_timing(pk: int, service: TimingsServiceDep, user: CurrentUser) -> schemas.TimingsResponse:
+    """Get one timing set by primary key."""
+    try:
+        return await service.get(pk, user.pk)
+    except TimingDoesNotExistError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from None
+
+
+@router.put("/timings/{pk}", status_code=status.HTTP_200_OK)
+async def replace_timing(
+    pk: int, data: schemas.TimingsCreate, service: TimingsServiceDep, user: CurrentUser
+) -> schemas.TimingsResponse:
+    """Replace one timing set."""
+    try:
+        return await service.update(pk, data, user.pk)
+    except TimingDoesNotExistError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from None
+    except TimingAlreadyExistsError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message) from None
+    except RecipeDoesNotExistError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from None
+
+
+@router.delete("/timings/{pk}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_timing(pk: int, service: TimingsServiceDep, user: CurrentUser) -> None:
+    """Delete one timing set."""
+    try:
+        await service.delete(pk, user.pk)
+    except TimingDoesNotExistError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from None
+
+
+@router.post("/timings/{pk}/activate", status_code=status.HTTP_200_OK)
+async def activate_timing(pk: int, service: TimingsServiceDep, user: CurrentUser) -> schemas.TimingsResponse:
+    """Make one timing set active."""
+    try:
+        return await service.activate(pk, user.pk)
+    except TimingDoesNotExistError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from None
 
 
 @router.post("/planned_day", status_code=status.HTTP_201_CREATED)

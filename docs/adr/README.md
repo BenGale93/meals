@@ -61,6 +61,7 @@ history. Keep the old file and update its status.
 | [0009](0009-structured-logging-request-ids-and-error-responses.md) | Use structured JSON logs and request-scoped error responses | Accepted |
 | [0010](0010-testing-strategy-and-branch-coverage.md) | Test against real SQLite and gate on 100% branch coverage | Accepted |
 | [0011](0011-operational-cli-helpers.md) | Send seed and plan helpers through the running API | Accepted |
+| [0012](0012-named-timing-sets-and-active-selection.md) | Store named timing sets with one active set per user | Accepted |
 
 ## Backlog
 

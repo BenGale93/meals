@@ -13,10 +13,11 @@ from meals.database.models import (
     StoredPlannedDay,
     StoredRecipe,
     StoredRecipeLabel,
+    StoredTimings,
     SubCategory,
     User,
 )
-from meals.database.repository import PlanRepository, RecipeRepository, UserRepository
+from meals.database.repository import PlanRepository, RecipeRepository, TimingsRepository, UserRepository
 from meals.database.session import Base, create_async_db_engine, get_db
 from meals.schemas import (
     CreateUserRequest,
@@ -25,6 +26,11 @@ from meals.schemas import (
     PlannedDayResponse,
     PlannedRecipe,
     RecipeResponse,
+    RecipeStep,
+    TimingRecipe,
+    TimingsCreate,
+    TimingSteps,
+    TimingsUpdate,
 )
 
 if TYPE_CHECKING:
@@ -341,3 +347,121 @@ async def test_recipe_labels_are_ordered_by_sub_category_pk(db_session: AsyncSes
     db_session.expunge_all()
 
     assert [str(label) for label in RecipeResponse.model_validate(stored).labels] == expected
+
+
+def timing_request(name: str = "Sunday dinner") -> TimingsCreate:
+    """Build a timing create request for the repository tests."""
+    return TimingsCreate(
+        name=name,
+        steps=TimingSteps([RecipeStep(description="Finish", offset=0)]),
+        finish_time=dt.time(18, 0),
+    )
+
+
+async def test_timing_names_are_unique_per_user(db_session: AsyncSession):
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    db_session.add_all(
+        [
+            StoredTimings(name="Sunday", steps="[]", finish_time=dt.time(18, 0), user_pk=user.pk),
+            StoredTimings(name="Sunday", steps="[]", finish_time=dt.time(18, 0), user_pk=user.pk),
+        ]
+    )
+
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+
+
+async def test_only_one_timing_can_be_active_per_user(db_session: AsyncSession):
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    db_session.add_all(
+        [
+            StoredTimings(name="Sunday", steps="[]", finish_time=dt.time(18, 0), is_active=True, user_pk=user.pk),
+            StoredTimings(name="Weekend", steps="[]", finish_time=dt.time(18, 0), is_active=True, user_pk=user.pk),
+        ]
+    )
+
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+
+
+async def test_the_same_timing_name_can_exist_for_different_users(db_session: AsyncSession):
+    user_repo = UserRepository(db_session)
+    first = await user_repo.create(CreateUserRequest(user_name="User One"))
+    second = await user_repo.create(CreateUserRequest(user_name="User Two"))
+    db_session.add_all(
+        [
+            StoredTimings(name="Sunday", steps="[]", finish_time=dt.time(18, 0), user_pk=first.pk),
+            StoredTimings(name="Sunday", steps="[]", finish_time=dt.time(18, 0), user_pk=second.pk),
+        ]
+    )
+
+    await db_session.flush()
+
+    assert len((await db_session.scalars(select(StoredTimings))).all()) == 2
+
+
+async def test_deleting_a_recipe_clears_the_timing_link(db_session: AsyncSession, carrots_recipe):
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    recipe = await RecipeRepository(db_session).create(carrots_recipe, user.pk)
+    timing = await TimingsRepository(db_session).create(timing_request(), user.pk, recipe)
+
+    await db_session.delete(recipe)
+    await db_session.flush()
+    await db_session.refresh(timing)
+
+    assert timing.recipe_pk is None
+
+
+async def test_deleting_a_user_cascades_to_timings(db_session: AsyncSession):
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    await TimingsRepository(db_session).create(timing_request(), user.pk)
+
+    await db_session.delete(user)
+    await db_session.flush()
+
+    assert (await db_session.scalars(select(StoredTimings))).all() == []
+
+
+async def test_timing_queries_eager_load_the_recipe(db_session: AsyncSession, carrots_recipe):
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    recipe = await RecipeRepository(db_session).create(carrots_recipe, user.pk)
+    timing = await TimingsRepository(db_session).create(timing_request(), user.pk, recipe)
+    timing_pk = timing.pk
+    db_session.expunge_all()
+
+    repo = TimingsRepository(db_session)
+    stored = await repo.get(timing_pk, user.pk)
+    assert stored is not None
+    db_session.expunge_all()
+    stored_recipe = TimingRecipe.model_validate(stored.recipe)
+    assert (stored_recipe.pk, stored_recipe.name) == (recipe.pk, recipe.name)
+
+    stored_active = await repo.get_active(user.pk)
+    assert stored_active is not None
+    db_session.expunge_all()
+    assert TimingRecipe.model_validate(stored_active.recipe).pk == recipe.pk
+
+    stored_all = await repo.list(user.pk)
+    db_session.expunge_all()
+    assert [item.pk for item in stored_all] == [timing_pk]
+    assert TimingRecipe.model_validate(stored_all[0].recipe).pk == recipe.pk
+
+
+async def test_upsert_active_promotes_an_existing_set_when_none_is_active(db_session: AsyncSession):
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    repo = TimingsRepository(db_session)
+    timing = await repo.create(timing_request(), user.pk)
+    timing.is_active = False
+    await db_session.flush()
+
+    updated = await repo.upsert_active(
+        TimingsUpdate(
+            steps=TimingSteps([RecipeStep(description="Finish", offset=0)]),
+            finish_time=dt.time(12, 0),
+        ),
+        user.pk,
+    )
+
+    assert updated.pk == timing.pk
+    assert updated.is_active is True
+    assert updated.finish_time == dt.time(12, 0)

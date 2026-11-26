@@ -16,7 +16,7 @@ from meals.web.core import (
     PageRegistry,
     clean_ingredients,
     clean_labels,
-    format_new_recipe_error,
+    format_form_error,
     htmy_renderer,
     label_editor,
     page,
@@ -39,7 +39,7 @@ def new_recipe_error(error: Exception) -> ComponentType:
     if isinstance(error, RecipeAlreadyExistsError):
         messages = [error.message]
     elif isinstance(error, ValidationError):
-        messages = [html.p(format_new_recipe_error(e)) for e in error.errors()]
+        messages = [html.p(format_form_error(e)) for e in error.errors()]
         messages = ["❌ Error(s) adding recipe", html.br(), *messages]
     else:
         logger.error("Unexpected error adding a recipe", exc_info=error)

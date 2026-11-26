@@ -32,8 +32,8 @@ The live database and `.env` were moved on 2026-10-18: the file is at
 `DATABASE_URL` shown above. `/home/galeb/meals` is now code-only apart from the gitignored
 `.env`. For a fresh install, create `.env` only once the database is actually at that path.
 
-The unit also pins `TZ=Europe/London`, so `date.today()` and the roast timings use local time
-regardless of the host default.
+The unit also pins `TZ=Europe/London`, so `date.today()` and timing calculations use local
+time regardless of the host default.
 
 ## Deploying a release
 
@@ -52,6 +52,11 @@ just deploy             # back up, pull, sync, restart, health-check
 3. installs `deploy/meals.service` if it changed (`daemon-reload`);
 4. restarts `meals` — the unit runs `alembic upgrade head` first — and polls
    `http://127.0.0.1:8000/health` for up to 30 seconds.
+
+Migration `0012` adds names, an active flag, and an optional recipe link to the `timings`
+table. Existing rows are backfilled as `Default` and active. Its downgrade drops those
+columns and cannot restore names or recipe links, so restore the backup rather than
+downgrading after real data uses them.
 
 If the restart or health check fails it prints `systemctl status`, recent logs, and the
 rollback steps, then exits non-zero. It never rolls back automatically: restore the backup
@@ -207,7 +212,8 @@ Before promoting, exercise the changed flows at `http://ben-pi:8001` against rea
 - [ ] Open a recipe, edit it, save; confirm the change persists and re-reads.
 - [ ] Planner: the current week renders and a planned day loads.
 - [ ] Recipe summary counts look right (watch Bug 6: future meals are counted).
-- [ ] The timings page saves (watch Bug 9: the `json-enc` extension is not loaded).
+- [ ] The timings page lists the existing set, creating and switching sets works, the active
+  badge follows the selection, and Save persists the finish time and steps.
 - [ ] Any flow this release touches, exercised against real data.
 - [ ] No new errors in `journalctl -u meals-next`.
 
