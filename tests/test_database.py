@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from meals.database.models import (
     Category,
     RecipeIngredient,
+    StoredIngredient,
     StoredPlannedDay,
     StoredRecipe,
     StoredRecipeLabel,
@@ -248,6 +249,36 @@ async def test_deleting_a_recipe_cascades_to_recipe_labels(db_session: AsyncSess
     await db_session.flush()
 
     assert (await db_session.scalars(select(StoredRecipeLabel))).all() == []
+
+
+async def test_deleting_a_recipe_cascades_to_recipe_ingredients_via_passive_deletes(
+    db_engine, db_session: AsyncSession, sausage_recipe
+):
+    """Deleting a recipe cascades to RecipeIngredient rows without loading the collection.
+
+    StoredIngredient is a shared catalog and is NOT deleted (other recipes may use it).
+    The cascade stops at the join table via FK ON DELETE CASCADE.
+    """
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    recipe = await RecipeRepository(db_session).create(sausage_recipe, user.pk)
+    recipe_pk = recipe.pk
+    db_session.expunge_all()
+
+    # get() uses RECIPE_LOAD_OPTIONS which eager-loads ingredients and labels.
+    # The passive_deletes only affects the DELETE: it should NOT issue extra SELECTs
+    # for the ingredients collection when cascading.
+    with capture_selects(db_engine.sync_engine) as selects:
+        stored = await RecipeRepository(db_session).get(recipe_pk, user.pk)
+        assert stored is not None
+        await db_session.delete(stored)
+        await db_session.flush()
+
+    # 3 SELECTs from RECIPE_LOAD_OPTIONS (recipe + ingredients + labels),
+    # 0 additional SELECTs for the cascade delete.
+    assert len(selects) == 3
+    assert (await db_session.scalars(select(RecipeIngredient))).all() == []
+    # StoredIngredient remains (shared catalog).
+    assert (await db_session.scalars(select(StoredIngredient))).all() != []
 
 
 async def test_deleting_a_category_cascades_to_sub_categories_and_recipe_labels(

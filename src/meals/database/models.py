@@ -34,7 +34,12 @@ class StoredRecipe(Base):
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
 
     ingredients: Mapped[list[RecipeIngredient]] = relationship(
-        "RecipeIngredient", back_populates="recipe", cascade="all, delete-orphan", uselist=True, lazy="selectin"
+        "RecipeIngredient",
+        back_populates="recipe",
+        cascade="all, delete-orphan",
+        uselist=True,
+        lazy="raise_on_sql",
+        passive_deletes=True,
     )
     labels: Mapped[list[StoredRecipeLabel]] = relationship(
         "StoredRecipeLabel",
@@ -63,7 +68,12 @@ class StoredIngredient(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
 
     recipes: Mapped[list[RecipeIngredient]] = relationship(
-        "RecipeIngredient", back_populates="ingredient", cascade="all, delete-orphan", uselist=True, lazy="selectin"
+        "RecipeIngredient",
+        back_populates="ingredient",
+        cascade="all, delete-orphan",
+        uselist=True,
+        lazy="raise_on_sql",
+        passive_deletes=True,
     )
 
     def __repr__(self) -> str:  # noqa: D105
@@ -83,8 +93,10 @@ class RecipeIngredient(Base):
     quantity: Mapped[float] = mapped_column(Float, nullable=False)
     unit: Mapped[str] = mapped_column(String(50), nullable=False)
 
-    recipe: Mapped[StoredRecipe] = relationship("StoredRecipe", back_populates="ingredients", lazy="selectin")
-    ingredient: Mapped[StoredIngredient] = relationship("StoredIngredient", back_populates="recipes", lazy="selectin")
+    recipe: Mapped[StoredRecipe] = relationship("StoredRecipe", back_populates="ingredients", lazy="raise_on_sql")
+    ingredient: Mapped[StoredIngredient] = relationship(
+        "StoredIngredient", back_populates="recipes", lazy="raise_on_sql"
+    )
 
 
 class StoredTimings(Base):
