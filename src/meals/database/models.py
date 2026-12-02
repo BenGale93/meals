@@ -46,6 +46,8 @@ class StoredRecipe(Base):
         back_populates="recipe",
         cascade="all, delete-orphan",
         order_by="StoredRecipeLabel.sub_category_pk",
+        lazy="raise_on_sql",
+        passive_deletes=True,
     )
 
     user_pk: Mapped[int] = mapped_column(Integer, ForeignKey("users.pk"), nullable=False)

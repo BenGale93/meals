@@ -828,11 +828,23 @@ the timings Alpine/JS behaviour, which is currently untested.
 
 ### 11. Make relationship loading explicit with `lazy="raise_on_sql"` — P2 (done)
 
-**Fixed:** `StoredRecipe.ingredients`, `StoredIngredient.recipes`, `RecipeIngredient.recipe`,
-and `RecipeIngredient.ingredient` now use `lazy="raise_on_sql"` with `passive_deletes=True`
-on the recipe-owned collections. Unloaded access raises `InvalidRequestError` instead of
-silently issuing SQL. Cascade deletes are handled by SQLite via FK `ON DELETE CASCADE` without
-loading collections. Verified by `test_deleting_a_recipe_cascades_to_recipe_ingredients_via_passive_deletes` and the full suite at 100% coverage.
+**Fixed:** `StoredRecipe.ingredients`, `StoredRecipe.labels`, `StoredIngredient.recipes`,
+`RecipeIngredient.recipe`, and `RecipeIngredient.ingredient` use `lazy="raise_on_sql"`, with
+`passive_deletes=True` on the recipe-owned collections whose foreign keys carry
+`ON DELETE CASCADE`. Unloaded access raises `InvalidRequestError` instead of issuing SQL, and
+deleting a recipe or an ingredient the session has not loaded emits one DELETE that SQLite
+cascades.
+
+The remaining relationships keep the default lazy loading on purpose: `User.recipes`,
+`User.timings`, and `User.planned_days` have no `ON DELETE CASCADE` on their foreign keys, so
+deleting a user needs the ORM to load and delete those rows. `StoredRecipe.planned`,
+`StoredRecipe.timings`, the `.user` back-references, and the label taxonomy relationships are
+not read by any path, and `raiseload("*")` already stops them where a query joins a recipe.
+
+Covered by `test_unloaded_collections_raise_instead_of_issuing_sql`,
+`test_unloaded_many_to_one_raises_instead_of_issuing_sql`,
+`test_deleting_an_unloaded_recipe_uses_the_database_cascade`, and
+`test_deleting_an_unloaded_ingredient_uses_the_database_cascade`.
 
 ---
 

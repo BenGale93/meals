@@ -43,9 +43,10 @@ if t.TYPE_CHECKING:
     )
 
 # Response models are serialised from these ORM objects after the query, so every
-# relationship they touch must already be loaded: an implicit async lazy load raises
-# MissingGreenlet (a 500). Keep these tuples complete and pass them to every query that
-# can return an object a response model will serialise.
+# relationship they touch must already be loaded. Recipe-owned relationships are declared
+# `lazy="raise_on_sql"`, so an unloaded access raises InvalidRequestError instead of issuing
+# SQL; keep these tuples complete and pass them to every query that can return an object a
+# response model will serialise.
 #
 # `RecipeResponse` serialises recipe.ingredients and each row's ingredient, plus
 # recipe.labels and each label's sub-category and category.
@@ -54,13 +55,14 @@ RECIPE_LOAD_OPTIONS = (
     selectinload(StoredRecipe.labels).joinedload(StoredRecipeLabel.sub_category).joinedload(SubCategory.category),
 )
 # `PlannedDayResponse` serialises planned.recipe, but `PlannedRecipe` only uses its pk
-# and name. `raiseload("*")` suppresses the model-level selectin loading on the recipe's
-# relationships, so a plan query does not drag in ingredients and labels it never reads.
+# and name. `raiseload("*")` stops the recipe's remaining default-lazy relationships
+# (`planned`, `timings`, `user`) from issuing SQL, and `load_only` keeps the query to the
+# two columns the response reads.
 PLANNED_DAY_LOAD_OPTIONS = (
     joinedload(StoredPlannedDay.recipe).options(raiseload("*")).load_only(StoredRecipe.pk, StoredRecipe.name),
 )
 # `TimingsResponse` serialises timing.recipe, but `TimingRecipe` only uses its pk and
-# name. As with planned days, suppress the recipe's model-level selectin loading.
+# name. As with planned days, suppress the rest of the recipe's relationships.
 TIMINGS_LOAD_OPTIONS = (
     joinedload(StoredTimings.recipe).options(raiseload("*")).load_only(StoredRecipe.pk, StoredRecipe.name),
 )

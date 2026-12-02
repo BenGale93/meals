@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from sqlalchemy import event, select, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from meals.database.models import (
@@ -42,8 +42,8 @@ if TYPE_CHECKING:
 
 
 @contextmanager
-def capture_selects(engine: Engine) -> Iterator[list[str]]:
-    """Record the SELECT statements issued against an engine."""
+def capture_statements(engine: Engine) -> Iterator[list[str]]:
+    """Record every SQL statement issued against an engine."""
     statements: list[str] = []
 
     def before_cursor_execute(
@@ -54,14 +54,23 @@ def capture_selects(engine: Engine) -> Iterator[list[str]]:
         _context: object,
         _executemany: object,
     ) -> None:
-        if statement.lstrip().upper().startswith("SELECT"):
-            statements.append(statement)
+        statements.append(statement)
 
     event.listen(engine, "before_cursor_execute", before_cursor_execute)
     try:
         yield statements
     finally:
         event.remove(engine, "before_cursor_execute", before_cursor_execute)
+
+
+def select_statements(statements: list[str]) -> list[str]:
+    """Return the recorded SELECT statements."""
+    return [statement for statement in statements if statement.lstrip().upper().startswith("SELECT")]
+
+
+def deleted_tables(statements: list[str]) -> set[str]:
+    """Return the tables named by the recorded DELETE statements."""
+    return {statement.split()[2].lower() for statement in statements if statement.lstrip().upper().startswith("DELETE")}
 
 
 async def test_get_db_commits_when_the_request_finishes(monkeypatch, tmp_path):
@@ -209,13 +218,13 @@ async def test_recipe_queries_use_selectin_eager_loads(db_engine, db_session: As
     recipe_pk = recipe.pk
     db_session.expunge_all()
 
-    with capture_selects(db_engine.sync_engine) as selects:
+    with capture_statements(db_engine.sync_engine) as statements:
         stored = await RecipeRepository(db_session).get(recipe_pk, user.pk)
         assert stored is not None
         response = RecipeResponse.model_validate(stored)
 
     # One query for the recipe, one for ingredients, one for labels/sub-categories/categories.
-    assert len(selects) == 3
+    assert len(select_statements(statements)) == 3
     assert [ingredient.name for ingredient in response.ingredients] == ["Sausage"]
     assert {str(label) for label in response.labels} == {"meat::pork", "time::slow"}
 
@@ -231,11 +240,11 @@ async def test_plan_queries_do_not_load_unused_recipe_relationships(db_engine, d
     )
     db_session.expunge_all()
 
-    with capture_selects(db_engine.sync_engine) as selects:
+    with capture_statements(db_engine.sync_engine) as statements:
         plans = await PlanRepository(db_session).get_range(day, day, user.pk)
         response = PlannedDayResponse.model_validate(plans[0])
 
-    assert len(selects) == 1
+    assert len(select_statements(statements)) == 1
     assert response.recipe == PlannedRecipe(pk=recipe_pk, name=sausage_recipe.name)
 
 
@@ -251,34 +260,89 @@ async def test_deleting_a_recipe_cascades_to_recipe_labels(db_session: AsyncSess
     assert (await db_session.scalars(select(StoredRecipeLabel))).all() == []
 
 
-async def test_deleting_a_recipe_cascades_to_recipe_ingredients_via_passive_deletes(
-    db_engine, db_session: AsyncSession, sausage_recipe
-):
-    """Deleting a recipe cascades to RecipeIngredient rows without loading the collection.
+async def test_unloaded_collections_raise_instead_of_issuing_sql(db_session: AsyncSession, sausage_recipe):
+    """Collections declared `raise_on_sql` fail on access instead of running a lazy query."""
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    recipe = await RecipeRepository(db_session).create(sausage_recipe, user.pk)
+    recipe_pk = recipe.pk
+    ingredient_pk = recipe.ingredients[0].ingredient_pk
+    db_session.expunge_all()
 
-    StoredIngredient is a shared catalog and is NOT deleted (other recipes may use it).
-    The cascade stops at the join table via FK ON DELETE CASCADE.
+    stored = (await db_session.scalars(select(StoredRecipe).where(StoredRecipe.pk == recipe_pk))).first()
+    stored_ingredient = (
+        await db_session.scalars(select(StoredIngredient).where(StoredIngredient.pk == ingredient_pk))
+    ).first()
+    assert stored is not None
+    assert stored_ingredient is not None
+
+    with pytest.raises(InvalidRequestError):
+        _ = stored.ingredients
+    with pytest.raises(InvalidRequestError):
+        _ = stored.labels
+    with pytest.raises(InvalidRequestError):
+        _ = stored_ingredient.recipes
+
+
+async def test_unloaded_many_to_one_raises_instead_of_issuing_sql(db_session: AsyncSession, sausage_recipe):
+    """A many-to-one access raises when the target is not in the identity map."""
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    recipe = await RecipeRepository(db_session).create(sausage_recipe, user.pk)
+    recipe_ingredient_pk = recipe.ingredients[0].pk
+    db_session.expunge_all()
+
+    stored = (
+        await db_session.scalars(select(RecipeIngredient).where(RecipeIngredient.pk == recipe_ingredient_pk))
+    ).first()
+    assert stored is not None
+
+    with pytest.raises(InvalidRequestError):
+        _ = stored.recipe
+    with pytest.raises(InvalidRequestError):
+        _ = stored.ingredient
+
+
+async def test_deleting_an_unloaded_recipe_uses_the_database_cascade(db_engine, db_session, sausage_recipe):
+    """A recipe the session has not loaded is deleted with a single DELETE.
+
+    `passive_deletes=True` lets SQLite's `ON DELETE CASCADE` remove the recipe's
+    ingredients and labels, so the ORM never selects those rows. The ingredient
+    catalog is shared, so the ingredient itself survives.
     """
     user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
     recipe = await RecipeRepository(db_session).create(sausage_recipe, user.pk)
     recipe_pk = recipe.pk
     db_session.expunge_all()
 
-    # get() uses RECIPE_LOAD_OPTIONS which eager-loads ingredients and labels.
-    # The passive_deletes only affects the DELETE: it should NOT issue extra SELECTs
-    # for the ingredients collection when cascading.
-    with capture_selects(db_engine.sync_engine) as selects:
-        stored = await RecipeRepository(db_session).get(recipe_pk, user.pk)
-        assert stored is not None
+    stored = (await db_session.scalars(select(StoredRecipe).where(StoredRecipe.pk == recipe_pk))).first()
+    assert stored is not None
+
+    with capture_statements(db_engine.sync_engine) as statements:
         await db_session.delete(stored)
         await db_session.flush()
 
-    # 3 SELECTs from RECIPE_LOAD_OPTIONS (recipe + ingredients + labels),
-    # 0 additional SELECTs for the cascade delete.
-    assert len(selects) == 3
+    assert deleted_tables(statements) == {"recipes"}
     assert (await db_session.scalars(select(RecipeIngredient))).all() == []
-    # StoredIngredient remains (shared catalog).
-    assert (await db_session.scalars(select(StoredIngredient))).all() != []
+    assert (await db_session.scalars(select(StoredRecipeLabel))).all() == []
+    assert [ingredient.name for ingredient in await db_session.scalars(select(StoredIngredient))] == ["Sausage"]
+
+
+async def test_deleting_an_unloaded_ingredient_uses_the_database_cascade(db_engine, db_session, sausage_recipe):
+    """Deleting an ingredient the session has not loaded relies on the FK cascade."""
+    user = await UserRepository(db_session).create(CreateUserRequest(user_name="User One"))
+    recipe = await RecipeRepository(db_session).create(sausage_recipe, user.pk)
+    ingredient_pk = recipe.ingredients[0].ingredient_pk
+    db_session.expunge_all()
+
+    stored = (await db_session.scalars(select(StoredIngredient).where(StoredIngredient.pk == ingredient_pk))).first()
+    assert stored is not None
+
+    with capture_statements(db_engine.sync_engine) as statements:
+        await db_session.delete(stored)
+        await db_session.flush()
+
+    assert deleted_tables(statements) == {"ingredients"}
+    assert (await db_session.scalars(select(RecipeIngredient))).all() == []
+    assert [recipe.name for recipe in await db_session.scalars(select(StoredRecipe))] == [sausage_recipe.name]
 
 
 async def test_deleting_a_category_cascades_to_sub_categories_and_recipe_labels(
