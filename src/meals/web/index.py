@@ -40,6 +40,7 @@ class RecipePanel(t.NamedTuple):
     """The data rendered by the recipes panel."""
 
     recipes: Recipes
+    meals: Recipes
     labels: Labels
     selected: LabelFilter
 
@@ -56,6 +57,7 @@ async def build_recipe_panel(service: RecipeService, user_pk: int, labels: list[
     selected = safe_label_filter(labels)
     return RecipePanel(
         recipes=await service.list(user_pk, label_filter=selected),
+        meals=await service.list(user_pk, is_recipe=False),
         labels=await service.labels(),
         selected=selected,
     )
@@ -203,14 +205,46 @@ def edit_recipe_div(page_data: RecipeEditPage) -> ComponentType:
     )
 
 
+def meal_row(meal: RecipeResponse) -> ComponentType:
+    """One meal without a recipe, with a link to add its recipe details."""
+    return html.div(
+        html.span(meal.name, class_="font-medium"),
+        html.button(
+            "Add recipe details",
+            type="button",
+            hx_get=f"/recipe/{meal.pk}/edit",
+            hx_target="closest div",
+            hx_swap="outerHTML",
+            class_="px-3 py-1 bg-green-100 text-green-700 rounded-lg hover:bg-green-200 transition",
+        ),
+        class_="flex items-center justify-between rounded-xl bg-white p-3 shadow-sm",
+    )
+
+
+def meals_section(meals: Recipes) -> ComponentType:
+    """The meals that are planned without a recipe."""
+    return html.section(
+        html.h2("Meals without a recipe", class_="text-xl font-semibold mb-3"),
+        html.p(
+            "Add ingredients and instructions to turn one into a recipe. Plan these from the planner.",
+            class_="mb-3 text-sm text-gray-600",
+        ),
+        html.div(*[meal_row(meal) for meal in meals], class_="space-y-2"),
+        class_="max-w-3xl mx-auto mt-6 p-4",
+    )
+
+
 def recipe_panel(panel: RecipePanel) -> ComponentType:
     """The filterable recipe panel."""
-    return html.div(
+    parts: list[ComponentType] = [
         label_filter_form(panel.labels, panel.selected, endpoint="/recipes", target="#recipe-panel"),
         recipe_names(panel.recipes),
         recipes_div(panel.recipes),
-        id="recipe-panel",
-    )
+    ]
+    if panel.meals.root:
+        parts.append(meals_section(panel.meals))
+
+    return html.div(*parts, id="recipe-panel")
 
 
 @PageRegistry.register(RECIPES_PAGE)

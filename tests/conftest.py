@@ -8,7 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from meals.app import create_app
 from meals.database.session import Base, create_async_db_engine, get_db, get_engine
-from meals.schemas import CreateRecipeRequest, CreateUserRequest, RecipeStep, TimingsCreate, TimingSteps
+from meals.schemas import (
+    CreateMealRequest,
+    CreateRecipeRequest,
+    CreateUserRequest,
+    RecipeStep,
+    TimingsCreate,
+    TimingSteps,
+)
 
 if t.TYPE_CHECKING:
     from fastapi import FastAPI
@@ -189,13 +196,7 @@ def burger_recipe():
 
 @pytest.fixture
 def take_away():
-    return CreateRecipeRequest.model_validate(
-        {
-            "name": "Take Away",
-            "instructions": "",
-            "ingredients": [],
-        }
-    )
+    return CreateMealRequest(name="Take Away")
 
 
 @pytest.fixture

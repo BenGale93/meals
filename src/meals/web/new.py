@@ -33,6 +33,13 @@ class NewRecipePage(t.NamedTuple):
     labels: Labels
 
 
+class NewMealForm(t.NamedTuple):
+    """The data rendered by the add-meal form."""
+
+    notice: str | None = None
+    is_error: bool = False
+
+
 def new_recipe_error(error: Exception) -> ComponentType:
     """Component returned when an error occurs adding a new recipe."""
     messages: list[ComponentType]
@@ -124,6 +131,43 @@ def save_recipe() -> ComponentType:
     )
 
 
+def new_meal_form(form_data: NewMealForm) -> ComponentType:
+    """Form for adding a meal that has no recipe."""
+    notice_class = (
+        "rounded-lg bg-red-50 px-3 py-2 text-red-800"
+        if form_data.is_error
+        else "rounded-lg bg-green-50 px-3 py-2 text-green-800"
+    )
+    return html.form(
+        html.p(form_data.notice, role="status", class_=notice_class) if form_data.notice else "",
+        html.label("Meal Name", **{"for": "meal"}, class_="block font-semibold mb-1"),
+        html.div(
+            html.input_(
+                id="meal",
+                name="meal",
+                placeholder="Take Away",
+                required="",
+                class_="flex-grow p-3 border border-gray-300 rounded-lg focus:ring-2 "
+                "focus:ring-green-500 focus:outline-none",
+            ),
+            html.button(
+                "Add meal",
+                type="submit",
+                class_="px-4 py-1 bg-green-600 text-white rounded-lg font-medium hover:bg-green-700 transition",
+            ),
+            class_="flex items-center space-x-2",
+        ),
+        html.p(
+            "Plan the meal without a recipe. Adding ingredients and instructions to it later turns it into a recipe.",
+            class_="mt-2 text-sm text-gray-600",
+        ),
+        hx_post="/new_meal",
+        hx_target="this",
+        hx_swap="outerHTML",
+        class_="rounded-xl border border-gray-200 p-4",
+    )
+
+
 def new_recipe_form(labels: Labels) -> ComponentType:
     """Form for submitting a new recipe."""
     return html.form(
@@ -155,6 +199,14 @@ def new_recipe_page(page_data: NewRecipePage) -> Component:
             html.h1("Create a New Recipe", class_="text-2xl font-bold text-green-700 mb-6"),
             new_recipe_form(page_data.labels),
             html.div(id="form-result", class_="mt-6"),
+            html.section(
+                html.h2(
+                    "Add a meal without a recipe",
+                    class_="text-xl font-semibold text-green-700 mb-3",
+                ),
+                new_meal_form(NewMealForm()),
+                class_="mt-8",
+            ),
             class_="max-w-3xl mx-auto p-6 mt-8 bg-white shadow-md rounded-2xl",
         )
     )
@@ -165,6 +217,26 @@ def new_recipe_page(page_data: NewRecipePage) -> Component:
 async def new(service: RecipeServiceDep, _: CurrentUser) -> NewRecipePage:
     """The new page of the application."""
     return NewRecipePage(labels=await service.labels())
+
+
+@router.post("/new_meal", response_model=None)
+@htmy_renderer.page(new_meal_form)
+async def new_meal(
+    service: RecipeServiceDep,
+    user: CurrentUser,
+    meal: t.Annotated[str, Form()] = "",
+) -> NewMealForm:
+    """Add a meal that has no recipe."""
+    name = meal.strip()
+    if not name:
+        return NewMealForm(notice="Enter a name for the meal.", is_error=True)
+
+    try:
+        await service.create_meal(name, user.pk)
+    except RecipeAlreadyExistsError:
+        return NewMealForm(notice=f"'{name}' is already on the list.", is_error=True)
+
+    return NewMealForm(notice=f"Added '{name}'.")
 
 
 @router.post("/new_recipe", response_model=None)

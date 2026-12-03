@@ -46,11 +46,9 @@ class RecipeService:
         """Initialise with a recipe repository."""
         self._repo = repo
 
-    async def list(
-        self, user_pk: int, *, has_ingredients: bool = True, label_filter: LabelFilter | None = None
-    ) -> Recipes:
-        """Return the user's recipes, optionally filtered by labels."""
-        recipes = await self._repo.get_all(user_pk, has_ingredients=has_ingredients, label_filter=label_filter)
+    async def list(self, user_pk: int, *, is_recipe: bool = True, label_filter: LabelFilter | None = None) -> Recipes:
+        """Return the user's recipes, or their non-recipe meals, optionally filtered by labels."""
+        recipes = await self._repo.get_all(user_pk, is_recipe=is_recipe, label_filter=label_filter)
         return Recipes.model_validate(recipes)
 
     async def labels(self) -> Labels:
@@ -86,6 +84,10 @@ class RecipeService:
     async def create(self, data: CreateRecipeRequest, user_pk: int) -> RecipeResponse:
         """Create a recipe."""
         return RecipeResponse.model_validate(await self._repo.create(data, user_pk))
+
+    async def create_meal(self, name: str, user_pk: int) -> RecipeResponse:
+        """Create a meal that has no recipe."""
+        return RecipeResponse.model_validate(await self._repo.create_meal(name, user_pk))
 
     async def update(self, data: UpdateRecipeRequest, user_pk: int) -> RecipeResponse:
         """Update a recipe."""

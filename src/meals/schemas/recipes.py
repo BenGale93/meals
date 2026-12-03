@@ -92,10 +92,28 @@ class CreateRecipeRequest(BaseModel):
         return self
 
     @model_validator(mode="after")
-    def both_or_neither_ingredients_and_instructions(self) -> CreateRecipeRequest:
-        """Validator to ensure we have all or none of the ingredients and instructions."""
-        if bool(self.ingredients) ^ bool(self.instructions):
-            msg = "Either both ingredients and instructions are required, or neither."
+    def ingredients_and_instructions_are_required(self) -> CreateRecipeRequest:
+        """A recipe has ingredients and instructions; anything else is a meal."""
+        if not self.ingredients or not self.instructions:
+            msg = (
+                "A recipe needs both ingredients and instructions. "
+                "Add it as a meal from the planner if it has no recipe."
+            )
+            raise ValueError(msg)
+        return self
+
+
+class CreateMealRequest(BaseModel):
+    """A meal that is planned without a recipe, such as take away."""
+
+    name: str
+
+    @model_validator(mode="after")
+    def name_is_not_blank(self) -> CreateMealRequest:
+        """Require a name after trimming the surrounding whitespace."""
+        self.name = self.name.strip()
+        if not self.name:
+            msg = "Enter a name for the meal."
             raise ValueError(msg)
         return self
 
@@ -107,6 +125,7 @@ class RecipeResponse(BaseModel):
     name: str
     ingredients: list[IngredientResponse]
     instructions: str
+    is_recipe: bool = True
     labels: list[LabelResponse] = Field(default_factory=list)
 
     @property

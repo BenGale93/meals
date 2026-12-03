@@ -863,13 +863,17 @@ summary table can be filtered from the UI and by repeated `labels` query paramet
 Multi-label filters use OR within a category and AND across categories. Filtering the
 planner's meal picker and planned-week table remains future work.
 
-### 2. Additional (non-recipe) meals — P1
+### 2. Additional (non-recipe) meals — P1 (done)
 
-The planner should support additional meals that are not recipes, so things like "Take Away"
-can be planned without a recipe or ingredients. Today this is faked by creating recipes with
-no ingredients/instructions, which also makes them appear in recipe lists (and as an empty
-card). Introduce a first-class concept for these (a flag or separate table), support creating
-them from the planner, and make sure they still appear in the summary table's counts.
+**Done:** `recipes.is_recipe` marks a row as a recipe (true) or a meal without a recipe
+(false). `POST /api/v1/meals` and `GET /api/v1/meals` create and list meals, `GET
+/api/v1/recipes` lists only recipes, and recipe creation now requires both ingredients and
+instructions. The new recipe page has an "Add a meal without a recipe" form that creates the
+meal and reports the result in place; the recipes page lists meals in their own section with a
+link into the edit form, so a placeholder like "New Meal" becomes a recipe once it has
+ingredients and instructions. Summary counts still include meals. Migration `553fde1c3c89`
+adds the column, turns existing recipes with blank instructions and no ingredient rows into
+meals, and the downgrade drops the column.
 
 ### 3. Planner navigation and day controls — P1 (done)
 

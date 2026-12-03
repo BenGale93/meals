@@ -84,6 +84,16 @@ change and the tests covering it. Durable decisions go in `docs/adr/` (index
 `docs/adr/README.md`); read the relevant ADR first. README covers setup, config, seeding,
 deployment, backups, and logging.
 
+## Product and UI decisions
+
+Page structure, navigation, where a control lives, and the wording users see are the user's
+calls. Raise these before implementing: describe the options, recommend one, and wait for an
+answer rather than picking one and finishing the change. A backlog item's acceptance criteria
+usually leave placement open, and meeting them through one page does not make that page the
+right home. Ask first when a change adds a section, form, or control to a page, or alters what
+a page is for. The same applies to unspecified product behaviour, such as whether a missing
+record is an error or a silent fallback.
+
 ## Writing style
 
 Plain, direct prose with concrete nouns and verbs. Avoid paired-metaphor headings,

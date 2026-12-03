@@ -112,6 +112,13 @@ class TestRecipesAPI:
         check = await client.get(f"/api/v1/recipes/{pk}")
         assert check.json()["ingredients"] == []
 
+        # A row without ingredients is a meal, not a recipe.
+        recipes = await client.get("/api/v1/recipes")
+        assert recipes.json() == []
+        meals = await client.get("/api/v1/meals")
+        assert [meal["name"] for meal in meals.json()] == [carrots_recipe.name]
+        assert meals.json()[0]["is_recipe"] is False
+
     async def test_update_recipe_ignores_blank_ingredient(self, client: AsyncClient):
         new_recipe = {"name": "Test", "ingredients": ["Flour 2 cups", "Sugar 1 cups"], "instructions": "Test steps"}
         response = await client.post("/api/v1/recipes", json=new_recipe)
@@ -171,6 +178,9 @@ class TestNewRecipeAPI:
         assert "Create a New Recipe" in response.text
         assert 'hx-post="/new_recipe"' in response.text
         assert 'placeholder="Flour 2 cups"' in response.text
+        assert "Add a meal without a recipe" in response.text
+        assert 'hx-post="/new_meal"' in response.text
+        assert 'hx-target="this"' in response.text
 
     async def test_new_recipe_success(self, client: AsyncClient):
         new_recipe = {"name": "Test", "ingredients": ["Flour 2 cups"], "instructions": "Test steps"}
@@ -259,20 +269,20 @@ class TestNewRecipeAPI:
         response = await client.post("/new_recipe", data=new_recipe)
 
         assert response.status_code == status.HTTP_200_OK
+        assert "A recipe needs both ingredients and instructions" in response.text
 
         check = await client.get("/api/v1/recipes/", params={"name": "Test"})
-        pk = check.json().get("pk")
-        assert pk is not None
+        assert check.status_code == status.HTTP_404_NOT_FOUND
 
     async def test_new_recipe_blank_ingredients_no_instructions(self, client: AsyncClient):
         new_recipe = {"name": "Test", "ingredients": [""], "instructions": ""}
         response = await client.post("/new_recipe", data=new_recipe)
 
         assert response.status_code == status.HTTP_200_OK
+        assert "A recipe needs both ingredients and instructions" in response.text
 
         check = await client.get("/api/v1/recipes/", params={"name": "Test"})
-        pk = check.json().get("pk")
-        assert pk is not None
+        assert check.status_code == status.HTTP_404_NOT_FOUND
 
     async def test_new_recipe_no_instructions_fails(self, client: AsyncClient):
         new_recipe = {"name": "Test", "ingredients": ["Flour 2 cups"], "instructions": ""}
@@ -518,3 +528,87 @@ def test_clean_labels_drops_blank_values():
 def test_safe_label_filter_falls_back_for_malformed_tokens():
     assert not safe_label_filter(["not-a-label"])
     assert safe_label_filter(["meat::beef"]).tokens == ("meat::beef",)
+
+
+class TestNonRecipeMeals:
+    async def test_add_meal_from_the_new_page(self, client: AsyncClient):
+        response = await client.post("/new_meal", data={"meal": " Take Away "})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "Added 'Take Away'." in response.text
+        assert "bg-green-50" in response.text
+        assert 'hx-post="/new_meal"' in response.text
+
+        meals = await client.get("/api/v1/meals")
+        assert [meal["name"] for meal in meals.json()] == ["Take Away"]
+
+    async def test_add_meal_rejects_a_duplicate(self, client: AsyncClient, take_away):
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
+        response.raise_for_status()
+
+        response = await client.post("/new_meal", data={"meal": take_away.name})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "'Take Away' is already on the list." in response.text
+        assert "bg-red-50" in response.text
+
+    async def test_add_meal_requires_a_name(self, client: AsyncClient):
+        response = await client.post("/new_meal", data={"meal": "   "})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "Enter a name for the meal." in response.text
+        assert "bg-red-50" in response.text
+
+        meals = await client.get("/api/v1/meals")
+        assert meals.json() == []
+
+    async def test_add_meal_requires_auth(self, bad_client: AsyncClient):
+        response = await bad_client.post("/new_meal", data={"meal": "Take Away"})
+
+        assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+    async def test_index_lists_meals_without_a_recipe(self, client: AsyncClient, carrots_recipe, take_away):
+        response = await client.post("/api/v1/recipes", json=carrots_recipe.model_dump())
+        response.raise_for_status()
+        meal_response = await client.post("/api/v1/meals", json=take_away.model_dump())
+        meal_pk = meal_response.json()["pk"]
+
+        response = await client.get("/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "Meals without a recipe" in response.text
+        assert "Take Away" in response.text
+        assert f'hx-get="/recipe/{meal_pk}/edit"' in response.text
+        assert 'id="Take-Away"' not in response.text
+        assert 'id="Carrot-Surprise"' in response.text
+
+    async def test_index_hides_the_meals_section_when_there_are_no_meals(self, client: AsyncClient):
+        response = await client.get("/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "Meals without a recipe" not in response.text
+
+    async def test_editing_a_meal_with_details_promotes_it_to_a_recipe(self, client: AsyncClient, take_away):
+        created = await client.post("/api/v1/meals", json=take_away.model_dump())
+        pk = created.json()["pk"]
+
+        form = await client.get(f"/recipe/{pk}/edit")
+
+        assert form.status_code == status.HTTP_200_OK
+        assert 'name="instructions"' in form.text
+        assert f'hx-post="/update_recipe/{pk}"' in form.text
+
+        response = await client.post(
+            f"/update_recipe/{pk}",
+            data={"name": take_away.name, "ingredients": ["Rice 1 cup"], "instructions": "Heat it up"},
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "Heat it up" in response.text
+
+        recipes = await client.get("/api/v1/recipes")
+        assert [recipe["name"] for recipe in recipes.json()] == [take_away.name]
+        assert recipes.json()[0]["is_recipe"] is True
+
+        meals = await client.get("/api/v1/meals")
+        assert meals.json() == []

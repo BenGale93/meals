@@ -141,9 +141,9 @@ class RecipeRepository:
         if recipe:
             raise RecipeAlreadyExistsError
 
-        stored_recipe = StoredRecipe(name=recipe_data.name, instructions=recipe_data.instructions, user_pk=user_pk)
-        if len(recipe_data.ingredients) == 0:
-            stored_recipe.ingredients = []
+        stored_recipe = StoredRecipe(
+            name=recipe_data.name, instructions=recipe_data.instructions, is_recipe=True, user_pk=user_pk
+        )
 
         with self.session.no_autoflush:
             for ing in recipe_data.ingredients:
@@ -166,6 +166,18 @@ class RecipeRepository:
         await self.session.flush()
         self.session.expire(stored_recipe)
         return t.cast("StoredRecipe", await self.get(recipe_pk, user_pk))
+
+    async def create_meal(self, name: str, user_pk: int) -> StoredRecipe:
+        """Create a meal that has no recipe, or raise if the name is already taken."""
+        stmt = select(StoredRecipe).filter_by(name=name, user_pk=user_pk)
+        if (await self.session.scalars(stmt)).first():
+            error_message = "A meal or recipe with that name already exists. Choose a different name."
+            raise RecipeAlreadyExistsError(error_message)
+
+        meal = StoredRecipe(name=name, instructions="", is_recipe=False, user_pk=user_pk)
+        self.session.add(meal)
+        await self.session.flush()
+        return t.cast("StoredRecipe", await self.get(meal.pk, user_pk))
 
     async def _resolve_label_pks(self, labels: list[CreateLabel]) -> set[int]:
         """Upsert the requested labels and return their deduplicated sub-category pks."""
@@ -237,26 +249,27 @@ class RecipeRepository:
         self,
         user_pk: int,
         *,
-        has_ingredients: bool = True,
+        is_recipe: bool = True,
         label_filter: LabelFilter | None = None,
     ) -> list[StoredRecipe]:
-        """Gets all the recipes.
+        """Gets the user's recipes, or their non-recipe meals when ``is_recipe`` is false.
 
         Args:
-            user_pk: The primary key of the user the recipe belong to.
-            has_ingredients: Whether to only get recipe that have some ingredients.
+            user_pk: The primary key of the user the recipes belong to.
+            is_recipe: Whether to get recipes (true) or meals without a recipe (false).
             label_filter: Optional label filter to apply.
         """
-        stmt = select(StoredRecipe).filter_by(user_pk=user_pk).options(*RECIPE_LOAD_OPTIONS).order_by(StoredRecipe.name)
+        stmt = (
+            select(StoredRecipe)
+            .filter_by(user_pk=user_pk, is_recipe=is_recipe)
+            .options(*RECIPE_LOAD_OPTIONS)
+            .order_by(StoredRecipe.name)
+        )
         if label_filter:
             stmt = stmt.where(StoredRecipe.pk.in_(_matching_recipe_pks(label_filter)))
         stmt_result = await self.session.scalars(stmt)
 
-        recipes = list(stmt_result.fetchall())
-
-        if has_ingredients:
-            return [r for r in recipes if len(r.ingredients) > 0]
-        return recipes
+        return list(stmt_result.fetchall())
 
     async def update(self, recipe_data: UpdateRecipeRequest, user_pk: int) -> StoredRecipe:
         """Update an existing recipe."""
@@ -274,6 +287,9 @@ class RecipeRepository:
 
         existing_recipe.name = recipe_data.name
         existing_recipe.instructions = recipe_data.instructions
+        # Editing a meal into a recipe promotes it; clearing the recipe details makes it a
+        # meal again, so the flag always matches what the row contains.
+        existing_recipe.is_recipe = bool(recipe_data.ingredients and recipe_data.instructions)
 
         new_ingredients = {i.name: i for i in recipe_data.ingredients}
         existing_ingredient_names = {i.ingredient.name for i in existing_recipe.ingredients}

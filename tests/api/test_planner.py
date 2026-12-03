@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 class TestPlannedDayAPI:
     async def test_update_recipe(self, client: AsyncClient, take_away, carrots_recipe):
         recipe_response = await client.post("/api/v1/recipes", json=carrots_recipe.model_dump())
-        response = await client.post("/api/v1/recipes", json=take_away.model_dump())
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
         response.raise_for_status()
 
         recipe = recipe_response.json()
@@ -38,7 +38,7 @@ class TestPlannedDayAPI:
 
     async def test_double_update(self, client: AsyncClient, take_away, carrots_recipe):
         recipe_response = await client.post("/api/v1/recipes", json=carrots_recipe.model_dump())
-        meal_response = await client.post("/api/v1/recipes", json=take_away.model_dump())
+        meal_response = await client.post("/api/v1/meals", json=take_away.model_dump())
 
         meal = meal_response.json()
 
@@ -211,7 +211,7 @@ class TestPlannedDayAPI:
     @time_machine.travel(dt.date(2025, 1, 1))
     async def test_summarise(self, client: AsyncClient, take_away, carrots_recipe):
         recipe_response = await client.post("/api/v1/recipes", json=carrots_recipe.model_dump())
-        response = await client.post("/api/v1/recipes", json=take_away.model_dump())
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
         response.raise_for_status()
 
         recipe = PlannedRecipe.model_validate(recipe_response.json())

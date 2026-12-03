@@ -92,7 +92,7 @@ class TestRecipesAPI:
 
         assert response.status_code == status.HTTP_201_CREATED
 
-        response = await client.post("/api/v1/recipes", json=take_away.model_dump())
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
 
         assert response.status_code == status.HTTP_201_CREATED
 
@@ -121,9 +121,7 @@ class TestRecipesAPI:
             )
         )
 
-    async def test_get_all_recipes_even_without_ingredients(
-        self, client: AsyncClient, carrots_recipe, sweets_recipe, take_away
-    ):
+    async def test_get_meals(self, client: AsyncClient, carrots_recipe, sweets_recipe, take_away):
         response = await client.post("/api/v1/recipes", json=carrots_recipe.model_dump())
 
         assert response.status_code == status.HTTP_201_CREATED
@@ -132,11 +130,11 @@ class TestRecipesAPI:
 
         assert response.status_code == status.HTTP_201_CREATED
 
-        response = await client.post("/api/v1/recipes", json=take_away.model_dump())
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
 
         assert response.status_code == status.HTTP_201_CREATED
 
-        response = await client.get("/api/v1/recipes", params={"has_ingredients": False})
+        response = await client.get("/api/v1/meals")
 
         assert response.status_code == status.HTTP_200_OK
 
@@ -145,22 +143,47 @@ class TestRecipesAPI:
         assert recipes == snap(
             Recipes(
                 root=[
-                    RecipeResponse(
-                        pk=1,
-                        name="Carrot Surprise",
-                        ingredients=[IngredientResponse(pk=1, name="Carrot", quantity=10.0, unit="units")],
-                        instructions="Test instructions",
-                    ),
-                    RecipeResponse(
-                        pk=2,
-                        name="Sweets",
-                        ingredients=[IngredientResponse(pk=2, name="sweets", quantity=50.0, unit="units")],
-                        instructions="More test instructions",
-                    ),
-                    RecipeResponse(pk=3, name="Take Away", ingredients=[], instructions=""),
+                    RecipeResponse(pk=3, name="Take Away", ingredients=[], instructions="", is_recipe=False),
                 ]
             )
         )
+
+    async def test_create_meal(self, client: AsyncClient, take_away):
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
+
+        assert response.status_code == status.HTTP_201_CREATED
+
+        meal = RecipeResponse.model_validate(response.json())
+
+        assert meal == snap(RecipeResponse(pk=1, name="Take Away", ingredients=[], instructions="", is_recipe=False))
+
+    async def test_create_meal_trims_the_name(self, client: AsyncClient):
+        response = await client.post("/api/v1/meals", json={"name": "  Take Away  "})
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["name"] == "Take Away"
+
+    async def test_create_meal_rejects_blank_name(self, client: AsyncClient):
+        response = await client.post("/api/v1/meals", json={"name": "   "})
+
+        assert response.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY
+        assert "Enter a name for the meal." in response.text
+
+    async def test_create_meal_rejects_duplicate_name(self, client: AsyncClient, carrots_recipe, take_away):
+        response = await client.post("/api/v1/recipes", json=carrots_recipe.model_dump())
+        assert response.status_code == status.HTTP_201_CREATED
+
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
+        assert response.status_code == status.HTTP_201_CREATED
+
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
+
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert "already exists" in response.text
+
+        clash = await client.post("/api/v1/meals", json={"name": carrots_recipe.name})
+
+        assert clash.status_code == status.HTTP_409_CONFLICT
 
     async def test_recipe_pk_not_found(self, client: AsyncClient):
         response = await client.get("/api/v1/recipes/1000")
@@ -221,6 +244,7 @@ class TestRecipesAPI:
                 "name": "Carrot Surprise",
                 "ingredients": [{"pk": 1, "name": "Carrot", "quantity": 20.0, "unit": "units"}],
                 "instructions": "Test instructions",
+                "is_recipe": True,
                 "labels": [],
             }
         )
@@ -282,6 +306,7 @@ class TestRecipesAPI:
                     {"pk": 2, "name": "delete", "quantity": 1.0, "unit": "stuff"},
                 ],
                 "instructions": "Test instructions",
+                "is_recipe": True,
                 "labels": [],
             }
         )
@@ -297,6 +322,7 @@ class TestRecipesAPI:
                 "name": "Carrot Surprise",
                 "ingredients": [{"pk": 1, "name": "Carrot", "quantity": 10.0, "unit": "units"}],
                 "instructions": "Test instructions",
+                "is_recipe": True,
                 "labels": [],
             }
         )
@@ -312,6 +338,7 @@ class TestRecipesAPI:
                     {"pk": 1, "name": "Carrot", "quantity": 10.0, "unit": "units"},
                 ],
                 "instructions": "Test instructions",
+                "is_recipe": True,
                 "labels": [],
             }
         )
@@ -330,6 +357,7 @@ class TestRecipesAPI:
                     {"pk": 2, "name": "new", "quantity": 1.0, "unit": "stuff"},
                 ],
                 "instructions": "Test instructions",
+                "is_recipe": True,
                 "labels": [],
             }
         )
@@ -356,6 +384,7 @@ class TestRecipesAPI:
                     {"pk": 3, "name": "sweets", "quantity": 50.0, "unit": "units"},
                 ],
                 "instructions": "Test instructions",
+                "is_recipe": True,
                 "labels": [],
             }
         )

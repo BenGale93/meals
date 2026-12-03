@@ -7,6 +7,7 @@ from meals.schemas import (
     LABEL_LENGTH,
     CreateIngredientRequest,
     CreateLabel,
+    CreateMealRequest,
     CreateRecipeRequest,
     CreateRecipes,
     LabelFilter,
@@ -53,9 +54,35 @@ def test_ingredient_incorrect_structure():
 
 
 def test_create_recipes_is_iterable():
-    recipes = CreateRecipes.model_validate([{"name": "Test", "ingredients": [], "instructions": ""}])
+    recipes = CreateRecipes.model_validate(
+        [{"name": "Test", "ingredients": ["Flour 2 cups"], "instructions": "Test steps"}]
+    )
 
     assert [recipe.name for recipe in recipes] == ["Test"]
+
+
+@pytest.mark.parametrize(
+    ("details", "message"),
+    [
+        ({"ingredients": [], "instructions": ""}, "A recipe needs both ingredients and instructions"),
+        ({"ingredients": ["Flour 2 cups"], "instructions": ""}, "A recipe needs both ingredients and instructions"),
+        ({"ingredients": [], "instructions": "Test steps"}, "A recipe needs both ingredients and instructions"),
+    ],
+)
+def test_create_recipe_requires_ingredients_and_instructions(details: dict[str, object], message: str):
+    with pytest.raises(ValidationError, match=message):
+        CreateRecipeRequest.model_validate({"name": "Test", **details})
+
+
+@pytest.mark.parametrize(("raw", "expected"), [("Take Away", "Take Away"), ("  Take Away  ", "Take Away")])
+def test_create_meal_trims_its_name(raw: str, expected: str):
+    assert CreateMealRequest(name=raw).name == expected
+
+
+@pytest.mark.parametrize("raw", ["", "   "])
+def test_create_meal_rejects_a_blank_name(raw: str):
+    with pytest.raises(ValidationError, match=r"Enter a name for the meal\."):
+        CreateMealRequest(name=raw)
 
 
 @pytest.mark.parametrize(
@@ -130,8 +157,8 @@ def test_create_recipe_accepts_and_normalises_labels():
     recipe = CreateRecipeRequest.model_validate(
         {
             "name": "Test",
-            "ingredients": [],
-            "instructions": "",
+            "ingredients": ["Flour 2 cups"],
+            "instructions": "Test steps",
             "labels": [{"category": " Meat ", "sub_category": " Ground Beef "}],
         }
     )
@@ -148,8 +175,8 @@ def test_recipe_requests_reject_duplicate_labels_after_normalisation(
             {
                 "pk": 1,
                 "name": "Test",
-                "ingredients": [],
-                "instructions": "",
+                "ingredients": ["Flour 2 cups"],
+                "instructions": "Test steps",
                 "labels": [
                     {"category": "Meat", "sub_category": "Beef"},
                     {"category": "meat", "sub_category": "beef"},

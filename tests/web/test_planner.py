@@ -361,3 +361,23 @@ class TestPlannerAPI:
 
         assert response.status_code == status.HTTP_200_OK
         assert_summary_rows(response, [(carrots_recipe.name, 1, today.isoformat()), (pasta_recipe.name, 0, "Never")])
+
+    async def test_meals_like_includes_meals_without_a_recipe(self, client: AsyncClient, take_away):
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
+        response.raise_for_status()
+
+        response = await client.get("/meals", params={"meal": "take"})
+
+        assert response.status_code == status.HTTP_200_OK
+        assert_meal_options(response, [take_away.name])
+
+    @time_machine.travel(date(2020, 1, 1))
+    async def test_summary_counts_planned_meals_without_a_recipe(self, client: AsyncClient, take_away):
+        response = await client.post("/api/v1/meals", json=take_away.model_dump())
+        response.raise_for_status()
+        await client.post("/planned_day", data={"meal": take_away.name, "day": date.today().isoformat()})
+
+        response = await client.get("/summary")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert_summary_rows(response, [(take_away.name, 1, date.today().isoformat())])

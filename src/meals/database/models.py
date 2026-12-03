@@ -32,6 +32,10 @@ class StoredRecipe(Base):
     pk: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     instructions: Mapped[str] = mapped_column(Text, nullable=False)
+    # A recipe stores ingredients and instructions. A non-recipe meal is a planned meal
+    # such as "Take Away" that has neither; it shares this table so plans, the summary,
+    # and name uniqueness work the same for both.
+    is_recipe: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
     ingredients: Mapped[list[RecipeIngredient]] = relationship(
         "RecipeIngredient",

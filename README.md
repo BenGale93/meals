@@ -9,7 +9,10 @@ A recipe view for editing existing recipes, and adding new recipes. Recipes can 
 can be filtered by them.
 
 A meal planning view for planning the weeks meals, seeing what you've eaten
-recently/not so recently. Its recipe summary can also be filtered by label.
+recently/not so recently. Its recipe summary can also be filtered by label. Meals that are not
+recipes ("Take Away", or a placeholder for something you may cook later) are added from the
+new recipe page, counted in the summary, and promoted to recipes by giving them ingredients
+and instructions.
 
 A timing view for planning when each step of a meal starts. It keeps several named timing
 sets, opens the active one, and can link a set to a recipe.

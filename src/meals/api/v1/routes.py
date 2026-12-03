@@ -70,11 +70,26 @@ async def get_recipes(
     service: RecipeServiceDep,
     user: CurrentUser,
     label_filter: LabelFilterDep,
-    *,
-    has_ingredients: bool = True,
 ) -> schemas.Recipes:
-    """Get all the recipe in the database."""
-    return await service.list(user.pk, has_ingredients=has_ingredients, label_filter=label_filter)
+    """Get the user's recipes, excluding meals that have no recipe."""
+    return await service.list(user.pk, label_filter=label_filter)
+
+
+@router.post("/meals", status_code=status.HTTP_201_CREATED)
+async def create_meal(
+    data: schemas.CreateMealRequest, service: RecipeServiceDep, user: CurrentUser
+) -> schemas.RecipeResponse:
+    """Create a meal that is planned without a recipe."""
+    try:
+        return await service.create_meal(data.name, user.pk)
+    except RecipeAlreadyExistsError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=e.message) from None
+
+
+@router.get("/meals", status_code=status.HTTP_200_OK)
+async def get_meals(service: RecipeServiceDep, user: CurrentUser) -> schemas.Recipes:
+    """Get the user's meals that have no recipe."""
+    return await service.list(user.pk, is_recipe=False)
 
 
 @router.get("/recipes/{pk}", status_code=status.HTTP_200_OK)
