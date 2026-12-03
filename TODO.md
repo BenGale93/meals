@@ -883,7 +883,7 @@ place. `PlanService.week` now queries `start..start + 6`, fixing the off-by-one,
 `DELETE /api/v1/planned_day` provides idempotent, user-scoped clearing. Covered by service,
 API, and web tests at 100% branch coverage; no migration was needed.
 
-### 4. Shopping list for the planned week — P2
+### 4. Shopping list for the planned week — P2 (not required)
 
 Given a week's planned recipes, aggregate their ingredients (summing quantities where
 units match) into a shopping list users can tick off or copy. This is the natural next
@@ -921,7 +921,17 @@ or a second household device), prefer a lightweight signed session cookie over a
 signup/login system. If you do add UI, make the page routes consistently require auth (bug
 8) and redirect rather than issuing HTTP 401s.
 
-### 9. Observability endpoint — P3
+### 9. Observability endpoint — P3 (done)
+
+**Fixed:** `GET /health` moved to `src/meals/api/health.py` and still does no I/O; the deploy and
+candidate scripts keep polling it. `GET /health/ready` reports database connectivity (`SELECT 1`
+on the injected engine), the installed version, and free and total space on the volume that holds
+the database. It returns 503 only when the database is unreachable; low disk (under 1 GiB free),
+an unreadable disk, or a non-file database report `degraded` or `skipped` with 200. The response
+models live in `src/meals/schemas/health.py`, `meals.database.session.get_engine` provides the
+engine dependency, and `error_handlers._is_api` now returns JSON for `/health` paths. Covered by
+`tests/api/test_health.py`, plus `tests/test_database.py` and `tests/test_logging.py`, at 100%
+branch coverage; no migration was needed. See ADR 0013.
 
 Add a richer health/readiness endpoint (database connectivity, version, disk space — useful
 on a Pi with an SD card) alongside the existing `/health`. Pairs with the logging work in

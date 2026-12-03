@@ -19,7 +19,7 @@ from meals.database.models import (
     User,
 )
 from meals.database.repository import PlanRepository, RecipeRepository, TimingsRepository, UserRepository
-from meals.database.session import Base, create_async_db_engine, get_db
+from meals.database.session import Base, async_engine, create_async_db_engine, get_db, get_engine
 from meals.schemas import (
     CreateUserRequest,
     Labels,
@@ -106,6 +106,10 @@ async def test_requests_use_independent_sessions(test_get_db):
 
     await second.aclose()
     await first.aclose()
+
+
+async def test_get_engine_returns_the_application_engine():
+    assert await get_engine() is async_engine
 
 
 async def test_request_commit_is_visible_to_the_test_session(client, db_session, carrots_recipe):

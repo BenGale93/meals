@@ -28,8 +28,8 @@ def _request_id(request: Request) -> str:
 
 
 def _is_api(request: Request) -> bool:
-    """Return whether the request came from the JSON API rather than a page."""
-    return request.url.path.startswith("/api/")
+    """Return whether the request expects JSON rather than a page."""
+    return request.url.path.startswith(("/api/", "/health"))
 
 
 def _error_response(request: Request, status_code: int, detail: str) -> Response:

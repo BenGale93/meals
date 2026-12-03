@@ -53,6 +53,10 @@ def build_error_app(exc: Exception) -> FastAPI:
     async def boom_api() -> None:
         raise exc
 
+    @app.get("/health/boom")
+    async def boom_health() -> None:
+        raise exc
+
     return app
 
 
@@ -255,6 +259,7 @@ class TestExceptionHandlers:
             ),
             (lambda: ResponseValidationError([], body={}), "/boom", 500, "unexpected error", "text/html"),
             (lambda: RuntimeError("boom"), "/api/boom", 500, "unexpected error", "application/json"),
+            (lambda: RuntimeError("boom"), "/health/boom", 500, "unexpected error", "application/json"),
             (lambda: RuntimeError("boom"), "/boom", 500, "unexpected error", "text/html"),
         ],
     )

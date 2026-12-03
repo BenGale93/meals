@@ -167,6 +167,25 @@ failing response can be matched to its server-side traceback. Unhandled database
 other errors are logged with that traceback and return a clean response (JSON for `/api`, an
 HTML fragment for pages) instead of an unhandled traceback.
 
+## Health checks
+
+`GET /health` answers whether the process is running. It does no I/O, and it is what `just
+deploy` and `just candidate` poll.
+
+`GET /health/ready` reports database connectivity, the installed version, and disk space on the
+volume that holds the database:
+
+```bash
+just health                        # the local dev server
+just health http://ben-pi:8000     # the Pi
+curl -s http://127.0.0.1:8000/health/ready | jq
+```
+
+It returns `200` with `"status": "ok"` or `"status": "degraded"`, and `503` with
+`"status": "unavailable"` when the database cannot be reached. Free space below 1 GiB on the
+database volume reports `degraded` and still returns `200`, so a nearly full SD card does not
+fail a deploy. Both endpoints are unauthenticated (ADR 0013).
+
 ## Authentication
 
 Authentication is a **placeholder**. The app uses HTTP Basic auth, but only the username is

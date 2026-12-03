@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from meals.api.health import router as health_router
 from meals.api.v1.routes import router as v1_router
 from meals.error_handlers import register_exception_handlers
 from meals.logging_config import configure_logging
@@ -23,15 +24,11 @@ def create_app() -> FastAPI:
     # starting it, so pointing at the wrong database fails loudly instead of quietly
     # creating an empty one.
     app.include_router(v1_router, prefix="/api")
+    app.include_router(health_router)
     app.include_router(view_router)
     # Fail at start-up if a page module was left out of meals/web/__init__.py,
     # rather than serving a nav bar with a dead link.
     PageRegistry.validate()
-
-    @app.get("/health")
-    async def health() -> dict[str, str]:
-        """For checking the health of the server."""
-        return {"status": "ok", "message": "Server is running."}
 
     return app
 

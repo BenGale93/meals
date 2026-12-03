@@ -7,7 +7,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from meals.app import create_app
-from meals.database.session import Base, create_async_db_engine, get_db
+from meals.database.session import Base, create_async_db_engine, get_db, get_engine
 from meals.schemas import CreateRecipeRequest, CreateUserRequest, RecipeStep, TimingsCreate, TimingSteps
 
 if t.TYPE_CHECKING:
@@ -79,16 +79,18 @@ def test_get_db(db_connection):
 
 
 @pytest.fixture
-def test_app(test_get_db) -> FastAPI:
-    """Create a fresh app per test, with the database dependency overridden.
+def test_app(test_get_db, db_engine) -> FastAPI:
+    """Create a fresh app per test, with the database dependencies overridden.
 
     A new app keeps ``dependency_overrides`` out of the module-global
     application, so overrides cannot leak between tests (or between workers).
     Test requests get their own session, exactly like production, rather than
-    sharing one bare session with the test body.
+    sharing one bare session with the test body. The engine override points the
+    readiness probe at the same throwaway database.
     """
     app = create_app()
     app.dependency_overrides[get_db] = test_get_db
+    app.dependency_overrides[get_engine] = lambda: db_engine
     return app
 
 

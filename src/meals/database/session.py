@@ -46,6 +46,15 @@ async_engine = create_async_db_engine(DATABASE_URL)
 async_session = async_sessionmaker(async_engine, expire_on_commit=False)
 
 
+async def get_engine() -> AsyncEngine:
+    """Get the application engine.
+
+    To be used for dependency injection by code that needs raw connectivity, such as the
+    readiness probe, rather than an ORM session.
+    """
+    return async_engine
+
+
 async def get_db() -> AsyncGenerator[AsyncSession, t.Any]:
     """Get a database session.
 

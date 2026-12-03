@@ -206,7 +206,8 @@ restore**) before starting.
 
 Before promoting, exercise the changed flows at `http://ben-pi:8001` against real data:
 
-- [ ] `/health` returns OK.
+- [ ] `/health` returns OK, and `/health/ready` reports `"status": "ok"` with the expected
+  version and free space.
 - [ ] The recipe list shows the expected number of recipes (compare with the counts
   `just candidate` printed for the copy).
 - [ ] Open a recipe, edit it, save; confirm the change persists and re-reads.

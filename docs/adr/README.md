@@ -62,6 +62,7 @@ history. Keep the old file and update its status.
 | [0010](0010-testing-strategy-and-branch-coverage.md) | Test against real SQLite and gate on 100% branch coverage | Accepted |
 | [0011](0011-operational-cli-helpers.md) | Send seed and plan helpers through the running API | Accepted |
 | [0012](0012-named-timing-sets-and-active-selection.md) | Store named timing sets with one active set per user | Accepted |
+| [0013](0013-liveness-and-readiness-probes.md) | Serve liveness and readiness probes from separate endpoints | Accepted |
 
 ## Backlog
 

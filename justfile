@@ -21,6 +21,10 @@ alias l := lint
 @start:
     uv run fastapi dev src/main.py
 
+# Print the readiness report from a running server, with its HTTP status.
+@health base_url="http://127.0.0.1:8000":
+    curl -sS -w '\nHTTP %{http_code}\n' "{{base_url}}/health/ready"
+
 alias d := deploy
 
 # Deploy on the Pi: verified backup, pull, sync, restart, health check (run on the host).
