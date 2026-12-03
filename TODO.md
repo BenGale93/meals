@@ -901,7 +901,7 @@ There is no way to delete a recipe and no search UI beyond the planner autocompl
 plus search/filter (by name and, once available, label) and sorting on the recipe list.
 Consider how deletion interacts with existing planned days.
 
-### 6. Recipe import/export — P2
+### 6. Recipe import/export — P2 (not required)
 
 The app already seeds from `recipes.yaml`. Add an API/UI path to export recipes (JSON or
 YAML) and import them back, which doubles as a backup mechanism (Repo Admin item 4) and
