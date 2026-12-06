@@ -67,6 +67,14 @@ Run `just` (lint, type-check, tests) on the development machine before pushing; 
 not run the test suite. For a risky schema change, prefer the side-by-side process below —
 `just deploy` restarts in place.
 
+## Dependency upgrades
+
+The Pi installs prebuilt wheels rather than compiling dependencies. Before upgrading
+`uv.lock`, check that the pinned versions publish wheels for the Pi's architecture
+(`uname -m`): 64-bit Raspberry Pi OS (`aarch64`) is well supported, 32-bit (`armv7l`) often is
+not. Validate with `just candidate` or `uv sync --frozen` on the Pi before promoting the
+release.
+
 ## Side-by-side (blue/green) candidate
 
 For a release whose code or migrations you want to exercise against real data before touching
@@ -212,11 +220,11 @@ Before promoting, exercise the changed flows at `http://ben-pi:8001` against rea
   `just candidate` printed for the copy).
 - [ ] Open a recipe, edit it, save; confirm the change persists and re-reads.
 - [ ] Planner: the current week renders and a planned day loads.
-- [ ] Recipe summary counts look right (watch Bug 6: future meals are counted).
+- [ ] Recipe summary counts look right, including that future meals are not counted.
 - [ ] The timings page lists the existing set, creating and switching sets works, the active
   badge follows the selection, and Save persists the finish time and steps.
 - [ ] Any flow this release touches, exercised against real data.
 - [ ] No new errors in `journalctl -u meals-next`.
 
-The data-safety checklist these rules come from is in [`../TODO.md`](../TODO.md) →
-"Protect the live data".
+The data-safety choices behind these rules are recorded in
+[ADR 0007](../docs/adr/0007-sqlite-alembic-and-backup-first-releases.md).

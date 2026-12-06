@@ -66,5 +66,8 @@ history. Keep the old file and update its status.
 
 ## Backlog
 
-No candidates are currently recorded. Add one here when a durable decision is worth
-recording but does not have an ADR yet.
+- **SQLite journal mode**: keep the default rollback journal or enable WAL. WAL is easier on
+  the Pi's SD card and on the backup/restore flow, but adds `-wal`/`-shm` handling. Evaluate in
+  GitHub issue #11 and record the decision here or in ADR 0007.
+
+Add a candidate here when a durable decision is worth recording but does not have an ADR yet.

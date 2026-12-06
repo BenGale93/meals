@@ -3,7 +3,7 @@
 Single-user, self-hosted meal planner: FastAPI + HTMX (fasthx/htmy), async SQLAlchemy over
 SQLite, Pydantic models rendered to HTML. Runs as a systemd service on a Raspberry Pi, reached
 over the LAN or Tailscale; basic auth is a deliberate placeholder (ADR 0008). There is no CI and
-CI is out of scope (TODO.md) — do not add workflows.
+CI is out of scope (ADR 0007, ADR 0010) — do not add workflows.
 
 ## Commands
 
@@ -78,9 +78,12 @@ Python-side cascade (ADR 0004).
 
 ## Backlog and docs
 
-`TODO.md` is the backlog (Bugs, Repo Admin, Architecture & Testing, Features; P1–P3), and bugs and
-architecture outrank features. Finish an item by appending a `**Fixed:**` note that names the
-change and the tests covering it. Durable decisions go in `docs/adr/` (index
+GitHub Issues is the backlog. Labels mark the type (`bug`, `architecture`, `admin`, `feature`,
+`idea`) and priority: `P1` affects the single user today, `P2` is latent, quality, or
+operational hygiene, and `P3` is optional. Bugs and architecture outrank features at the same
+priority. Latent multi-user issues stay low priority because the app is single-user; raise
+multi-user support before treating them as work. Close a finished issue with a comment naming
+the change and the tests covering it. Durable decisions go in `docs/adr/` (index
 `docs/adr/README.md`); read the relevant ADR first. README covers setup, config, seeding,
 deployment, backups, and logging.
 

@@ -96,8 +96,8 @@ second user is added.
 - The rules rely on natural keys rather than idempotency keys. That is sufficient for the
   current client; a future client that retries unrelated writes would need a separate
   mechanism.
-- Recipe deletion remains a TODO. The idempotent delete rule is recorded here so the new
-  endpoint does not need to reopen the decision.
+- Recipe deletion is not implemented (GitHub issue #7). The idempotent delete rule is recorded
+  here so the new endpoint does not need to reopen the decision.
 
 ## Alternatives considered
 
