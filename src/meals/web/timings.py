@@ -248,6 +248,21 @@ def computed_time() -> ComponentType:
     )
 
 
+def step_insert() -> ComponentType:
+    """Button to insert a step below this one."""
+    return html.button(
+        "+",
+        **{
+            "type": "button",
+            "@click": "insertStepAfter(index)",
+            "aria-label": "Add step below",
+            "title": "Add step below",
+            "class": "inline-flex items-center justify-center p-2 text-green-700 "
+            "hover:text-green-900 font-bold text-lg",
+        },
+    )
+
+
 def step_delete() -> ComponentType:
     """Button to delete a step."""
     return html.button(
@@ -269,6 +284,7 @@ def steps_div() -> ComponentType:
                 description_input(),
                 offset_input(),
                 computed_time(),
+                step_insert(),
                 step_delete(),
                 class_="flex flex-row items-center space-x-3 bg-gray-50 p-3 rounded-lg border border-gray-200",
             ),
@@ -356,18 +372,14 @@ def save_timing(editor: TimingsEditor) -> ComponentType:
     )
 
 
-def add_step(position: t.Literal["Above", "Below"]) -> ComponentType:
-    """Add timing step button.
-
-    Args:
-        position: When clicked, whether the button adds the new step above or below.
-    """
+def add_step() -> ComponentType:
+    """Add timing step button for prepending a step to the list."""
     return html.div(
         html.button(
             "+ Add Step",
             **{
                 "type": "button",
-                "@click": f"add{position}Step()",
+                "@click": "addAboveStep()",
                 "class": SECONDARY_BUTTON_CLASS,
             },
         ),
@@ -409,9 +421,8 @@ def timings_div(editor: TimingsEditor) -> ComponentType:
         name_input(timing.name),
         recipe_select(editor),
         finish_time_div(timing.finish_time),
-        add_step("Above"),
+        add_step(),
         steps_div(),
-        add_step("Below"),
         save_timing(editor),
         html.div(id="form-result", class_="mt-6"),
         x_data=f"timingApp({timing_json})",

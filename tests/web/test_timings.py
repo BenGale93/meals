@@ -158,12 +158,12 @@ class TestTimingsAPI:
         assert "recipePk: initial.recipe_pk ?? ''" in script
         assert "steps: initial.steps?.length ? initial.steps : [{ description: 'Finish', offset: 0 }]" in script
         assert "addAboveStep() { this.steps.unshift({ description: '', offset: 0 }) }" in script
-        assert "addBelowStep() { this.steps.push({ description: '', offset: 0 }) }" in script
+        assert "insertStepAfter(i) { this.steps.splice(i + 1, 0, { description: '', offset: 0 }) }" in script
         assert "removeStep(i) { this.steps.splice(i, 1) }" in script
 
         assert 'x-for="(step, index) in steps"' in text
         assert '@click="addAboveStep()"' in text
-        assert '@click="addBelowStep()"' in text
+        assert '@click="insertStepAfter(index)"' in text
         assert '@click="removeStep(index)"' in text
         assert 'x-show="steps.length &gt; 1"' in text
 

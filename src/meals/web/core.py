@@ -225,7 +225,7 @@ function timingApp(initial) {
         Alpine.store("timing", this);
     },
     addAboveStep() { this.steps.unshift({ description: '', offset: 0 }) },
-    addBelowStep() { this.steps.push({ description: '', offset: 0 }) },
+    insertStepAfter(i) { this.steps.splice(i + 1, 0, { description: '', offset: 0 }) },
     removeStep(i) { this.steps.splice(i, 1) },
     calculateTimeString(offset) {
         if (!this.finishTime) return '--:--';
